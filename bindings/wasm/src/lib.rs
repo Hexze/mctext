@@ -1,6 +1,6 @@
 use mctext::{
-    MCText as RustMCText, NamedColor, Span as RustSpan, SpanBuilder as RustSpanBuilder,
-    Style as RustStyle, TextColor, TextObject,
+    BLOCKS_ATLAS, MCText as RustMCText, NamedColor, PlayerHead, PlayerProfile, Span as RustSpan,
+    SpanBuilder as RustSpanBuilder, Sprite, Style as RustStyle, TextColor, TextObject,
 };
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
@@ -171,6 +171,21 @@ impl MCText {
             inner: Some(self.inner.span(text)),
         }
     }
+
+    /// Starts a span drawing a texture from an atlas, `minecraft:blocks` unless named.
+    pub fn sprite(self, sprite: &str, atlas: Option<String>) -> SpanBuilder {
+        SpanBuilder {
+            inner: Some(self.inner.sprite(atlas_sprite(sprite, atlas))),
+        }
+    }
+
+    /// Starts a span drawing the face of the player with this name or UUID.
+    #[wasm_bindgen(js_name = playerHead)]
+    pub fn player_head(self, player: &str, hat: Option<bool>) -> SpanBuilder {
+        SpanBuilder {
+            inner: Some(self.inner.player_head(player_head(player, hat))),
+        }
+    }
 }
 
 impl Default for MCText {
@@ -186,15 +201,11 @@ pub struct SpanBuilder {
 
 #[wasm_bindgen]
 impl SpanBuilder {
-    pub fn color(mut self, color: &str) -> Self {
-        if let Some(inner) = self.inner.take() {
-            if let Some(parsed) = TextColor::parse(color) {
-                self.inner = Some(inner.color(parsed));
-            } else {
-                self.inner = Some(inner);
-            }
-        }
-        self
+    pub fn color(mut self, color: &str) -> Result<SpanBuilder, JsError> {
+        let parsed = TextColor::parse(color)
+            .ok_or_else(|| JsError::new(&format!("unknown color: {color:?}")))?;
+        self.inner = self.inner.take().map(|inner| inner.color(parsed));
+        Ok(self)
     }
 
     pub fn bold(mut self) -> Self {
@@ -229,6 +240,24 @@ impl SpanBuilder {
         if let Some(inner) = self.inner.take() {
             self.inner = Some(inner.obfuscated());
         }
+        self
+    }
+
+    #[wasm_bindgen(js_name = thenSprite)]
+    pub fn then_sprite(mut self, sprite: &str, atlas: Option<String>) -> Self {
+        self.inner = self
+            .inner
+            .take()
+            .map(|inner| inner.then_sprite(atlas_sprite(sprite, atlas)));
+        self
+    }
+
+    #[wasm_bindgen(js_name = thenPlayerHead)]
+    pub fn then_player_head(mut self, player: &str, hat: Option<bool>) -> Self {
+        self.inner = self
+            .inner
+            .take()
+            .map(|inner| inner.then_player_head(player_head(player, hat)));
         self
     }
 
@@ -267,9 +296,60 @@ pub fn named_colors() -> JsValue {
     serde_wasm_bindgen::to_value(&colors).unwrap_or(JsValue::NULL)
 }
 
+fn atlas_sprite(sprite: &str, atlas: Option<String>) -> Sprite {
+    Sprite::new(atlas.as_deref().unwrap_or(BLOCKS_ATLAS), sprite)
+}
+
+fn player_head(player: &str, hat: Option<bool>) -> PlayerHead {
+    PlayerHead {
+        profile: PlayerProfile::from_name_or_id(player),
+        hat: hat.unwrap_or(true),
+    }
+}
+
 #[cfg(feature = "font")]
 mod rendering {
     use super::*;
+
+    #[wasm_bindgen(typescript_custom_section)]
+    const OPTION_TYPES: &str = r#"
+export interface FontOptions {
+    id?: string;
+    uniform?: boolean;
+    japaneseVariants?: boolean;
+}
+
+export interface RenderOptions {
+    scale?: number;
+    shadow?: boolean;
+    maxWidth?: number;
+    align?: "left" | "center" | "right";
+    sampling?: "nearest" | "area";
+    seed?: number;
+    tick?: number;
+}
+
+export interface Size {
+    width: number;
+    height: number;
+}
+"#;
+
+    #[wasm_bindgen]
+    extern "C" {
+        #[wasm_bindgen(typescript_type = "FontOptions")]
+        pub type FontOptionsArg;
+        #[wasm_bindgen(typescript_type = "RenderOptions")]
+        pub type RenderOptionsArg;
+        #[wasm_bindgen(typescript_type = "Size")]
+        pub type SizeArg;
+    }
+
+    #[derive(Serialize)]
+    struct Size {
+        width: f32,
+        height: f32,
+    }
     use mctext::{
         Font as RustFont, FontOptions, LayoutOptions, RenderOptions, Sampling, Skins as RustSkins,
         TextAlign, Uuid,
@@ -342,7 +422,7 @@ mod rendering {
     impl Font {
         /// Options: `{ id?: string, uniform?: boolean, japaneseVariants?: boolean }`.
         #[cfg(feature = "modern")]
-        pub fn modern(options: JsValue) -> Result<Font, JsError> {
+        pub fn modern(options: Option<FontOptionsArg>) -> Result<Font, JsError> {
             let options: ModernFontOptions = from_optional(options)?;
             let font_options = FontOptions {
                 uniform: options.uniform,
@@ -357,10 +437,12 @@ mod rendering {
             load(RustFont::legacy())
         }
 
-        /// `[width, height]` in text units, as the game measures them.
-        pub fn measure(&self, text: &MCText) -> Vec<f32> {
+        /// Width and height in text units, as the game measures them.
+        pub fn measure(&self, text: &MCText) -> Result<SizeArg, JsError> {
             let (width, height) = self.inner.measure(&text.inner);
-            vec![width, height]
+            serde_wasm_bindgen::to_value(&Size { width, height })
+                .map(JsCast::unchecked_into)
+                .map_err(|e| JsError::new(&e.to_string()))
         }
 
         /// Game ticks before every sprite in `text` is back where it started; 1 when nothing
@@ -373,7 +455,11 @@ mod rendering {
 
         /// Options: `{ scale?, shadow?, maxWidth?, align?: "left" | "center" | "right",
         /// sampling?: "nearest" | "area", seed?, tick? }`.
-        pub fn render(&self, text: &MCText, options: JsValue) -> Result<RenderResult, JsError> {
+        pub fn render(
+            &self,
+            text: &MCText,
+            options: Option<RenderOptionsArg>,
+        ) -> Result<RenderResult, JsError> {
             self.render_frame(text, options, None)
         }
 
@@ -383,7 +469,7 @@ mod rendering {
             &self,
             text: &MCText,
             skins: &Skins,
-            options: JsValue,
+            options: Option<RenderOptionsArg>,
         ) -> Result<RenderResult, JsError> {
             self.render_frame(text, options, Some(&skins.inner))
         }
@@ -393,7 +479,7 @@ mod rendering {
         fn render_frame(
             &self,
             text: &MCText,
-            options: JsValue,
+            options: Option<RenderOptionsArg>,
             skins: Option<&RustSkins>,
         ) -> Result<RenderResult, JsError> {
             let options: JsRenderOptions = from_optional(options)?;
@@ -446,15 +532,18 @@ mod rendering {
 
     #[wasm_bindgen]
     impl RenderResult {
+        #[wasm_bindgen(getter)]
         pub fn width(&self) -> u32 {
             self.width
         }
 
+        #[wasm_bindgen(getter)]
         pub fn height(&self) -> u32 {
             self.height
         }
 
         /// RGBA pixels, row by row from the top left.
+        #[wasm_bindgen(getter)]
         pub fn data(&self) -> Vec<u8> {
             self.data.clone()
         }
@@ -479,10 +568,12 @@ mod rendering {
         }
     }
 
-    fn from_optional<T: for<'de> Deserialize<'de> + Default>(value: JsValue) -> Result<T, JsError> {
-        if value.is_undefined() || value.is_null() {
+    fn from_optional<T: for<'de> Deserialize<'de> + Default>(
+        value: Option<impl Into<JsValue>>,
+    ) -> Result<T, JsError> {
+        let Some(value) = value.map(Into::into).filter(|v| !v.is_null()) else {
             return Ok(T::default());
-        }
+        };
         serde_wasm_bindgen::from_value(value).map_err(|e| JsError::new(&e.to_string()))
     }
 

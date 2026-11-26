@@ -1,6 +1,6 @@
 use ::mctext::{
-    MCText as RustMCText, NamedColor, Span as RustSpan, SpanBuilder as RustSpanBuilder,
-    Style as RustStyle, TextColor, TextObject,
+    BLOCKS_ATLAS, MCText as RustMCText, NamedColor, PlayerHead, PlayerProfile, Span as RustSpan,
+    SpanBuilder as RustSpanBuilder, Sprite, Style as RustStyle, TextColor, TextObject, Uuid,
 };
 use pyo3::prelude::*;
 
@@ -235,6 +235,22 @@ impl MCText {
             inner: Some(slf.inner.clone().span(text)),
         }
     }
+
+    /// Starts a span drawing a texture from an atlas.
+    #[pyo3(signature = (sprite, atlas = BLOCKS_ATLAS))]
+    fn sprite(slf: PyRef<'_, Self>, sprite: &str, atlas: &str) -> SpanBuilder {
+        SpanBuilder {
+            inner: Some(slf.inner.clone().sprite(Sprite::new(atlas, sprite))),
+        }
+    }
+
+    /// Starts a span drawing the face of the player with this name or UUID.
+    #[pyo3(signature = (player, hat = true))]
+    fn player_head(slf: PyRef<'_, Self>, player: &str, hat: bool) -> SpanBuilder {
+        SpanBuilder {
+            inner: Some(slf.inner.clone().player_head(player_head(player, hat))),
+        }
+    }
 }
 
 #[pyclass]
@@ -244,17 +260,13 @@ pub struct SpanBuilder {
 
 #[pymethods]
 impl SpanBuilder {
-    fn color(&mut self, color: &str) -> SpanBuilder {
-        let inner = self.inner.take();
-        SpanBuilder {
-            inner: inner.map(|b| {
-                if let Some(parsed) = TextColor::parse(color) {
-                    b.color(parsed)
-                } else {
-                    b
-                }
-            }),
-        }
+    fn color(&mut self, color: &str) -> PyResult<SpanBuilder> {
+        let parsed = TextColor::parse(color).ok_or_else(|| {
+            pyo3::exceptions::PyValueError::new_err(format!("unknown color: {color:?}"))
+        })?;
+        Ok(SpanBuilder {
+            inner: self.inner.take().map(|b| b.color(parsed)),
+        })
     }
 
     fn bold(&mut self) -> SpanBuilder {
@@ -294,6 +306,26 @@ impl SpanBuilder {
         }
     }
 
+    #[pyo3(signature = (sprite, atlas = BLOCKS_ATLAS))]
+    fn then_sprite(&mut self, sprite: &str, atlas: &str) -> SpanBuilder {
+        SpanBuilder {
+            inner: self
+                .inner
+                .take()
+                .map(|b| b.then_sprite(Sprite::new(atlas, sprite))),
+        }
+    }
+
+    #[pyo3(signature = (player, hat = true))]
+    fn then_player_head(&mut self, player: &str, hat: bool) -> SpanBuilder {
+        SpanBuilder {
+            inner: self
+                .inner
+                .take()
+                .map(|b| b.then_player_head(player_head(player, hat))),
+        }
+    }
+
     fn build(&mut self) -> MCText {
         MCText {
             inner: self.inner.take().map(|b| b.build()).unwrap_or_default(),
@@ -319,7 +351,7 @@ mod rendering {
     use super::*;
     use ::mctext::{
         Font as RustFont, FontOptions, LayoutOptions, RenderOptions, Sampling, Skins as RustSkins,
-        TextAlign, TextImage, Uuid,
+        TextAlign, TextImage,
     };
     use pyo3::exceptions::{PyRuntimeError, PyValueError};
 
@@ -437,6 +469,7 @@ mod rendering {
     #[pymethods]
     impl RenderResult {
         /// RGBA pixels, row by row from the top left.
+        #[getter]
         fn data(&self) -> &[u8] {
             &self.data
         }
@@ -481,6 +514,13 @@ mod rendering {
         m.add_class::<RenderResult>()?;
         m.add_class::<Skins>()?;
         Ok(())
+    }
+}
+
+fn player_head(player: &str, hat: bool) -> PlayerHead {
+    PlayerHead {
+        profile: PlayerProfile::from_name_or_id(player),
+        hat,
     }
 }
 

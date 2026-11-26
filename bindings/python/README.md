@@ -49,22 +49,27 @@ for span in text.spans():
 | `MCText.parse(text)` | Parse legacy `§` formatted text |
 | `MCText.parse_json(json)` | Parse JSON chat component |
 | `span(text)` | Start building a span, returns SpanBuilder |
+| `sprite(sprite, atlas="minecraft:blocks")` | Start building with an inline sprite |
+| `player_head(player, hat=True)` | Start building with a player's head, by name or UUID |
 | `spans()` | Get list of text spans |
 | `plain_text()` | Get text without formatting |
-| `to_legacy()` | Convert to legacy `§` format (raises `ValueError` for hex colors) |
+| `to_legacy()` | Convert to legacy `§` format (raises `ValueError` for hex colors and inline objects) |
 | `to_json()` | Convert to JSON chat component |
+| `a + b` | Join two texts |
 
 ### SpanBuilder
 
 | Method | Description |
 |--------|-------------|
-| `color(color)` | Set span color (name like "red" or hex "#FF0000") |
+| `color(color)` | Set span color (name like "red" or hex "#FF0000"); raises `ValueError` for unknown colors |
 | `bold()` | Make span bold |
 | `italic()` | Make span italic |
 | `underlined()` | Make span underlined |
 | `strikethrough()` | Make span strikethrough |
 | `obfuscated()` | Make span obfuscated |
 | `then(text)` | Add another span and continue building |
+| `then_sprite(sprite, atlas="minecraft:blocks")` | Add an inline sprite and continue building |
+| `then_player_head(player, hat=True)` | Add a player's head and continue building |
 | `build()` | Finish building and return MCText |
 
 ### Span
@@ -101,7 +106,6 @@ for span in text.spans():
 | `parse(text)` | Shorthand for `MCText.parse(text)` |
 | `parse_json(json)` | Shorthand for `MCText.parse_json(json)` |
 | `strip_codes(text)` | Remove all `§` codes from text |
-| `count_visible_chars(text)` | Count characters excluding format codes |
 | `named_colors()` | Get all 16 named Minecraft colors |
 
 ## Rendering
@@ -117,7 +121,7 @@ text = mctext.MCText().span("Hello ").color("red").then("World").color("red").bo
 
 font = mctext.Font.modern()
 result = font.render(text, scale=2)
-Image.frombytes("RGBA", (result.width, result.height), result.data()).save("hello.png")
+Image.frombytes("RGBA", (result.width, result.height), result.data).save("hello.png")
 ```
 
 The image is sized to fit the text, its shadow, and any glyphs that rise above the line.
@@ -156,7 +160,7 @@ text = mctext.parse_json('[{"sprite":"block/fire_0"},{"text":" Hot","color":"gol
 frames = []
 for tick in range(min(font.animation_period(text), 100)):
     result = font.render(text, scale=4, tick=tick, seed=tick)
-    frames.append(Image.frombytes("RGBA", (result.width, result.height), result.data()))
+    frames.append(Image.frombytes("RGBA", (result.width, result.height), result.data))
 frames[0].save("hot.gif", save_all=True, append_images=frames[1:], duration=50, loop=0)
 ```
 

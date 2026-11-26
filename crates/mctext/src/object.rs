@@ -121,6 +121,18 @@ impl PlayerProfile {
             ..Self::default()
         }
     }
+
+    /// The profile `player` identifies: a UUID when it is one, else a player name, as commands
+    /// accept either.
+    pub fn from_name_or_id(player: &str) -> Self {
+        match Uuid::parse(player) {
+            Some(id) => Self {
+                id: Some(id),
+                ..Self::default()
+            },
+            None => Self::named(player),
+        }
+    }
 }
 
 impl Uuid {

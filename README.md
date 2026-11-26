@@ -103,10 +103,12 @@ The main class for working with formatted Minecraft text.
 | `parse(text)` | Parse legacy `§` formatted text |
 | `parseJson(json)` | Parse JSON chat component |
 | `span(text)` | Start building a span, returns SpanBuilder |
+| `sprite(sprite, atlas?)` | Start building with an inline sprite (`playerHead(player, hat?)` for a head) |
 | `spans()` | Get array of text spans |
 | `plainText()` | Get text without formatting |
-| `toLegacy()` | Convert to legacy `§` format (throws for hex colors) |
+| `toLegacy()` | Convert to legacy `§` format (throws for hex colors and inline objects) |
 | `toJson()` | Convert to JSON chat component |
+| `concat(other)` | Join two texts (`+` in Rust and Python) |
 
 ### SpanBuilder
 
@@ -114,13 +116,15 @@ Builder for constructing formatted text.
 
 | Method | Description |
 |--------|-------------|
-| `color(color)` | Set span color (name like "red" or hex "#FF0000") |
+| `color(color)` | Set span color (name like "red" or hex "#FF0000"); throws for unknown colors |
 | `bold()` | Make span bold |
 | `italic()` | Make span italic |
 | `underlined()` | Make span underlined |
 | `strikethrough()` | Make span strikethrough |
 | `obfuscated()` | Make span obfuscated |
 | `then(text)` | Add another span and continue building |
+| `thenSprite(sprite, atlas?)` | Add an inline sprite and continue building |
+| `thenPlayerHead(player, hat?)` | Add a player's head, by name or UUID, and continue building |
 | `build()` | Finish building and return MCText |
 
 ### Span
@@ -160,7 +164,6 @@ Either a named Minecraft color or RGB values.
 | Function | Description |
 |----------|-------------|
 | `stripCodes(text)` | Remove all `§` codes from text |
-| `countVisibleChars(text)` | Count characters excluding format codes |
 | `namedColors()` | Get all 16 named Minecraft colors |
 
 ## Color Codes
@@ -224,7 +227,7 @@ text = mctext.MCText().span("Hello ").color("red").then("World").color("red").bo
 
 font = mctext.Font.modern()
 result = font.render(text, scale=2)
-# result.data() returns RGBA bytes, result.width/height for dimensions
+# result.data returns RGBA bytes, result.width/height for dimensions
 ```
 
 ### JavaScript
@@ -236,7 +239,7 @@ let text = new MCText().span("Hello ").color("red").then("World").color("red").b
 
 let font = Font.modern();
 let result = font.render(text, { scale: 2 });
-// result.data() returns a Uint8Array of RGBA pixels
+// result.data returns a Uint8Array of RGBA pixels
 ```
 
 ### Rendering API
@@ -277,7 +280,7 @@ text = mctext.parse_json('[{"sprite":"block/fire_0"},{"text":" Hot","color":"gol
 frames = []
 for tick in range(min(font.animation_period(text), 100)):
     result = font.render(text, scale=4, tick=tick, seed=tick)
-    frames.append(Image.frombytes("RGBA", (result.width, result.height), result.data()))
+    frames.append(Image.frombytes("RGBA", (result.width, result.height), result.data))
 frames[0].save("hot.gif", save_all=True, append_images=frames[1:], duration=50, loop=0)
 ```
 

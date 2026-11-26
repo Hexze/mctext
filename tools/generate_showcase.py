@@ -38,7 +38,7 @@ def modern_version() -> str:
 
 def render(font: mctext.Font, text: str, scale: int) -> Image.Image:
     result = font.render(mctext.parse(text), scale=scale)
-    return Image.frombytes("RGBA", (result.width, result.height), result.data())
+    return Image.frombytes("RGBA", (result.width, result.height), result.data)
 
 
 def paste(canvas: Image.Image, font: mctext.Font, text: str, x: int, y: int, scale: int = TEXT_SCALE):
@@ -77,7 +77,7 @@ def draw_metrics(canvas: Image.Image, font: mctext.Font, x: int, top: int):
         paste(canvas, font, label, line_end + 4, y - 4, LABEL_SCALE)
     sample = mctext.Font.modern().render(mctext.parse("Quick"), scale=METRICS_SCALE, shadow=False)
     canvas.alpha_composite(
-        Image.frombytes("RGBA", (sample.width, sample.height), sample.data()), (x, top)
+        Image.frombytes("RGBA", (sample.width, sample.height), sample.data), (x, top)
     )
 
 

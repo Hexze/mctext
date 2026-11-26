@@ -33,10 +33,10 @@ for (const [text, y] of [
   [wrapped, 64],
 ]) {
   const result = font.render(text, { scale: 2, maxWidth: 130 });
-  const tmp = createCanvas(result.width(), result.height());
+  const tmp = createCanvas(result.width, result.height);
   const tmpCtx = tmp.getContext("2d");
-  const imageData = tmpCtx.createImageData(result.width(), result.height());
-  imageData.data.set(result.data());
+  const imageData = tmpCtx.createImageData(result.width, result.height);
+  imageData.data.set(result.data);
   tmpCtx.putImageData(imageData, 0, 0);
   ctx.drawImage(tmp, 10, y);
 }
