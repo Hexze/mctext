@@ -1,3 +1,4 @@
+use super::atlas::SpriteFrame;
 use super::image::RgbaImage;
 use super::unihex::UnihexGlyph;
 
@@ -5,6 +6,9 @@ const MISSING_WIDTH: u32 = 5;
 const MISSING_HEIGHT: u32 = 8;
 const MISSING_ADVANCE: f32 = 6.0;
 const DEFAULT_OFFSET: f32 = 1.0;
+const MISSING_TEXTURE_SIZE: u32 = 16;
+const MISSING_TEXTURE_MAGENTA: [u8; 4] = [0xF8, 0x00, 0xF8, 0xFF];
+const MISSING_TEXTURE_BLACK: [u8; 4] = [0x00, 0x00, 0x00, 0xFF];
 
 /// How a character is laid out, in text units: one unit is one pixel of the game's 8-unit-tall
 /// font at GUI scale 1.
@@ -45,7 +49,9 @@ enum Pixels<'a> {
     Unihex {
         glyph: &'a UnihexGlyph,
     },
+    Sprite(SpriteFrame<'a>),
     Missing,
+    MissingTexture,
 }
 
 impl<'a> Glyph<'a> {
@@ -118,6 +124,29 @@ impl<'a> GlyphImage<'a> {
         }
     }
 
+    pub(crate) fn from_sprite(frame: SpriteFrame<'a>) -> Self {
+        Self {
+            left: 0.0,
+            top: 0.0,
+            scale: 1.0,
+            width: frame.width,
+            height: frame.height,
+            pixels: Pixels::Sprite(frame),
+        }
+    }
+
+    /// The game's magenta and black checkerboard, shown for sprites no atlas has.
+    pub(crate) fn missing_texture() -> Self {
+        Self {
+            left: 0.0,
+            top: 0.0,
+            scale: 1.0,
+            width: MISSING_TEXTURE_SIZE,
+            height: MISSING_TEXTURE_SIZE,
+            pixels: Pixels::MissingTexture,
+        }
+    }
+
     /// The RGBA color of the pixel at (`x`, `y`), counted from the image's top left. Text color
     /// multiplies it when drawn.
     pub fn pixel(&self, x: u32, y: u32) -> [u8; 4] {
@@ -132,6 +161,8 @@ impl<'a> GlyphImage<'a> {
                 x: left,
                 y: top,
             } => return image.pixel(left + x, top + y),
+            Pixels::Sprite(frame) => return sprite_pixel(&frame, x, y),
+            Pixels::MissingTexture => return missing_texture_pixel(x, y),
             Pixels::Unihex { glyph } => glyph.is_drawn(x, y),
             Pixels::Missing => is_missing_box_edge(x, y),
         };
@@ -141,4 +172,26 @@ impl<'a> GlyphImage<'a> {
 
 fn is_missing_box_edge(x: u32, y: u32) -> bool {
     x == 0 || y == 0 || x == MISSING_WIDTH - 1 || y == MISSING_HEIGHT - 1
+}
+
+fn sprite_pixel(frame: &SpriteFrame, x: u32, y: u32) -> [u8; 4] {
+    let (left, top) = frame.current;
+    let current = frame.image.pixel(left + x, top + y);
+    let Some(((next_left, next_top), progress)) = frame.blend else {
+        return current;
+    };
+    let next = frame.image.pixel(next_left + x, next_top + y);
+    std::array::from_fn(|channel| {
+        let (from, to) = (f32::from(current[channel]), f32::from(next[channel]));
+        (from + (to - from) * progress).round() as u8
+    })
+}
+
+fn missing_texture_pixel(x: u32, y: u32) -> [u8; 4] {
+    let half = MISSING_TEXTURE_SIZE / 2;
+    if (x < half) != (y < half) {
+        MISSING_TEXTURE_MAGENTA
+    } else {
+        MISSING_TEXTURE_BLACK
+    }
 }

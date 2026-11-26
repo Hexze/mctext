@@ -12,6 +12,18 @@ pub(crate) struct RgbaImage {
 }
 
 impl RgbaImage {
+    /// Width and height from the PNG header, without decoding pixels.
+    pub fn dimensions(bytes: &[u8], path: &str) -> Result<(u32, u32), AssetError> {
+        let info = Decoder::new(bytes)
+            .read_info()
+            .map_err(|e| AssetError::InvalidImage {
+                path: path.to_string(),
+                message: e.to_string(),
+            })?;
+        let header = info.info();
+        Ok((header.width, header.height))
+    }
+
     pub fn decode(bytes: &[u8], path: &str) -> Result<Self, AssetError> {
         let invalid = |message: String| AssetError::InvalidImage {
             path: path.to_string(),

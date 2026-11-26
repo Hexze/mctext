@@ -26,6 +26,7 @@ MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
 RESOURCES_URL = "https://resources.download.minecraft.net"
 LEGACY_VERSION = "1.8.9"
 MODERN_FONTS = ["default", "alt", "illageralt", "uniform"]
+SPRITE_ATLASES = ["blocks", "items"]
 ZIP_TIMESTAMP = (1980, 1, 1, 0, 0, 0)
 
 
@@ -125,6 +126,36 @@ def add_provider_files(game: GameVersion, pack: Pack, provider: dict, pending: l
         pack.add(full_path, game.read(full_path))
 
 
+def build_sprites(game: GameVersion) -> Pack:
+    pack = Pack()
+    for atlas in SPRITE_ATLASES:
+        path = f"minecraft/atlases/{atlas}.json"
+        definition = game.read(path)
+        pack.add(path, definition)
+        for source in json.loads(definition)["sources"]:
+            for texture in atlas_textures(game, source):
+                pack.add(texture, game.read(texture))
+                metadata = game.read(f"{texture}.mcmeta")
+                if metadata is not None:
+                    pack.add(f"{texture}.mcmeta", metadata)
+    return pack
+
+
+def atlas_textures(game: GameVersion, source: dict) -> list[str]:
+    """Texture paths an atlas source stitches; generated sources such as trims are skipped."""
+    kind = source["type"].removeprefix("minecraft:")
+    if kind == "directory":
+        folder = f"assets/minecraft/textures/{source['source']}/"
+        return [
+            name.removeprefix("assets/")
+            for name in game.jar.namelist()
+            if name.startswith(folder) and name.endswith(".png")
+        ]
+    if kind == "single":
+        return [resource_path(source["resource"], "textures", ".png")]
+    return []
+
+
 def build_legacy(game: GameVersion) -> Pack:
     pack = Pack()
     pack.add("minecraft/font/glyph_sizes.bin", game.read("minecraft/font/glyph_sizes.bin"))
@@ -142,6 +173,7 @@ def main():
     modern = GameVersion(args.version)
     print(f"modern: {modern.id}")
     build_modern(modern).write(ASSETS_DIR / "modern.zip")
+    build_sprites(modern).write(ASSETS_DIR / "sprites.zip")
 
     legacy = GameVersion(LEGACY_VERSION)
     print(f"legacy: {legacy.id}")

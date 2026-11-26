@@ -18,6 +18,7 @@ serde = ["dep:serde"]
 font = ["dep:zip", "dep:png"]
 modern = ["font"]
 legacy = ["font"]
+sprites = ["modern"]
 
 [dependencies]
 serde = { workspace = true, optional = true }

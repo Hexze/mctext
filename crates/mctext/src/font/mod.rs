@@ -1,3 +1,4 @@
+mod atlas;
 mod glyph;
 mod image;
 mod layout;
@@ -14,12 +15,14 @@ pub use glyph::{Glyph, GlyphImage};
 pub use layout::{LINE_HEIGHT, LayoutOptions, PlacedEffect, PlacedGlyph, TextAlign, TextLayout};
 pub use render::{Bounds, Canvas, RenderOptions, Sampling, TextImage};
 
+use atlas::SpriteAtlases;
 #[cfg(feature = "legacy")]
 use legacy::LegacyFont;
 use modern::ModernFont;
 use obfuscation::{ObfuscationTable, Random};
 
 use crate::pack::{AssetError, Pack};
+use crate::sprite::Sprite;
 
 pub const DEFAULT_FONT: &str = "minecraft:default";
 pub const UNIFORM_FONT: &str = "minecraft:uniform";
@@ -30,6 +33,8 @@ pub const ILLAGER_ALT_FONT: &str = "minecraft:illageralt";
 const MODERN_PACK: &[u8] = include_bytes!("../../assets/modern.zip");
 #[cfg(feature = "legacy")]
 const LEGACY_PACK: &[u8] = include_bytes!("../../assets/legacy.zip");
+#[cfg(feature = "sprites")]
+const SPRITES_PACK: &[u8] = include_bytes!("../../assets/sprites.zip");
 
 const MODERN_RULES: DrawRules = DrawRules {
     bold_thickening: 0.1,
@@ -73,6 +78,7 @@ pub struct FontOptions {
 
 pub struct Font {
     source: FontSource,
+    sprites: SpriteAtlases,
     obfuscation: OnceLock<ObfuscationTable>,
 }
 
@@ -100,30 +106,59 @@ enum FontSource {
 }
 
 impl Font {
-    /// A font from the bundled assets of the latest Minecraft release, such as [`DEFAULT_FONT`].
+    /// A font from the bundled assets of the latest Minecraft release, such as [`DEFAULT_FONT`],
+    /// with the bundled block and item sprites when the `sprites` feature is on.
     #[cfg(feature = "modern")]
     pub fn modern(id: &str, options: FontOptions) -> Result<Self, AssetError> {
-        Self::from_pack(&Pack::from_zip(MODERN_PACK)?, id, options)
+        let pack = Pack::from_zip(MODERN_PACK)?;
+        #[cfg(feature = "sprites")]
+        let pack = pack.with_layer(Pack::from_zip(SPRITES_PACK)?);
+        Self::from_pack(&pack, id, options)
     }
 
     /// Minecraft 1.8.9's font, from the bundled assets.
     #[cfg(feature = "legacy")]
     pub fn legacy() -> Result<Self, AssetError> {
         let font = LegacyFont::load(&Pack::from_zip(LEGACY_PACK)?)?;
-        Ok(Self::with_source(FontSource::Legacy(Box::new(font))))
+        Ok(Self::with_source(
+            FontSource::Legacy(Box::new(font)),
+            SpriteAtlases::default(),
+        ))
     }
 
-    /// A font defined by a resource pack, read the way current Minecraft versions read it.
+    /// A font defined by a resource pack, read the way current Minecraft versions read it, with
+    /// the sprites of the pack's atlases.
     pub fn from_pack(pack: &Pack, id: &str, options: FontOptions) -> Result<Self, AssetError> {
         let font = ModernFont::load(pack, id, options)?;
-        Ok(Self::with_source(FontSource::Modern(font)))
+        Ok(Self::with_source(
+            FontSource::Modern(font),
+            SpriteAtlases::load(pack)?,
+        ))
     }
 
-    fn with_source(source: FontSource) -> Self {
+    fn with_source(source: FontSource, sprites: SpriteAtlases) -> Self {
         Self {
             source,
+            sprites,
             obfuscation: OnceLock::new(),
         }
+    }
+
+    /// Every sprite this font can draw inline.
+    pub fn sprites(&self) -> impl Iterator<Item = &Sprite> {
+        self.sprites.sprites()
+    }
+
+    /// `sprite` as it looks at game tick `tick`, or the missing texture when no atlas has it.
+    pub fn sprite_image(&self, sprite: &Sprite, tick: u32) -> GlyphImage<'_> {
+        self.sprites
+            .frame(sprite, tick)
+            .map_or_else(GlyphImage::missing_texture, GlyphImage::from_sprite)
+    }
+
+    /// Ticks before `sprite`'s animation repeats; 1 for a still texture.
+    pub fn sprite_period(&self, sprite: &Sprite) -> u32 {
+        self.sprites.period(sprite)
     }
 
     pub fn glyph(&self, character: char) -> Glyph<'_> {

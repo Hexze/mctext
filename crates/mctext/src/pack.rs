@@ -45,6 +45,18 @@ impl Pack {
         })
     }
 
+    /// This pack with `top` laid over it: files in both come from `top`, as when a resource
+    /// pack is placed above another.
+    pub fn with_layer(mut self, top: Pack) -> Self {
+        self.files.extend(top.files);
+        self
+    }
+
+    /// Paths of every file in the pack.
+    pub(crate) fn paths(&self) -> impl Iterator<Item = &str> {
+        self.files.keys().map(String::as_str)
+    }
+
     pub(crate) fn read(&self, path: &str) -> Result<&[u8], AssetError> {
         self.files
             .get(path)

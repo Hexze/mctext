@@ -81,3 +81,112 @@ fn legacy_codes_cannot_hold_sprites() {
     let text = MCText::new().sprite(sprite.clone()).build();
     assert_eq!(text.to_legacy(), Err(LegacyError::Sprite(sprite)));
 }
+
+#[cfg(feature = "sprites")]
+mod textures {
+    use mctext::font::DEFAULT_FONT;
+    use mctext::{Font, FontOptions, GlyphImage, Sprite};
+
+    fn font() -> Font {
+        Font::modern(DEFAULT_FONT, FontOptions::default()).unwrap()
+    }
+
+    fn pixels(image: &GlyphImage) -> Vec<[u8; 4]> {
+        (0..image.height)
+            .flat_map(|y| (0..image.width).map(move |x| (x, y)))
+            .map(|(x, y)| image.pixel(x, y))
+            .collect()
+    }
+
+    #[test]
+    fn water_changes_frame_every_two_ticks() {
+        let font = font();
+        let water = Sprite::block("block/water_still");
+        assert_eq!(font.sprite_period(&water), 32 * 2);
+        let at = |tick| pixels(&font.sprite_image(&water, tick));
+        assert_eq!(font.sprite_image(&water, 0).width, 16);
+        assert_eq!(at(0), at(1));
+        assert_ne!(at(0), at(2));
+        assert_eq!(at(0), at(64));
+    }
+
+    #[test]
+    fn fire_plays_its_listed_frames_and_loops() {
+        let font = font();
+        let fire = Sprite::block("block/fire_0");
+        assert_eq!(font.sprite_period(&fire), 32);
+        let at = |tick| pixels(&font.sprite_image(&fire, tick));
+        assert_ne!(at(0), at(16));
+        assert_eq!(at(5), at(5 + 32));
+    }
+
+    #[test]
+    fn interpolated_sprites_blend_between_frames() {
+        let font = font();
+        let prismarine = Sprite::block("block/prismarine");
+        let (first, second) = (
+            pixels(&font.sprite_image(&prismarine, 0)),
+            pixels(&font.sprite_image(&prismarine, 300)),
+        );
+        let halfway = pixels(&font.sprite_image(&prismarine, 150));
+        for ((a, b), mid) in first.iter().zip(&second).zip(&halfway) {
+            for channel in 0..4 {
+                let expected =
+                    ((f32::from(a[channel]) + f32::from(b[channel])) / 2.0).round() as u8;
+                assert_eq!(mid[channel], expected);
+            }
+        }
+        assert_ne!(first, second);
+    }
+
+    #[test]
+    fn still_sprites_never_change() {
+        let font = font();
+        let stone = Sprite::block("block/stone");
+        assert_eq!(font.sprite_period(&stone), 1);
+        assert_eq!(
+            pixels(&font.sprite_image(&stone, 0)),
+            pixels(&font.sprite_image(&stone, 999))
+        );
+    }
+
+    #[test]
+    fn item_sprites_come_from_the_items_atlas() {
+        let font = font();
+        let diamond = Sprite::new("items", "item/diamond");
+        assert!(font.sprites().any(|sprite| *sprite == diamond));
+        assert!(
+            !font
+                .sprites()
+                .any(|sprite| *sprite == Sprite::block("item/diamond"))
+        );
+    }
+
+    #[test]
+    fn unknown_sprites_show_the_missing_texture() {
+        let font = font();
+        let image = font.sprite_image(&Sprite::block("block/not_a_block"), 0);
+        assert_eq!((image.width, image.height), (16, 16));
+        assert_eq!(image.pixel(0, 0), [0, 0, 0, 255]);
+        assert_eq!(image.pixel(8, 0), [0xF8, 0, 0xF8, 255]);
+        assert_eq!(image.pixel(0, 8), [0xF8, 0, 0xF8, 255]);
+        assert_eq!(image.pixel(8, 8), [0, 0, 0, 255]);
+    }
+
+    #[test]
+    fn every_bundled_sprite_decodes() {
+        let font = font();
+        let sprites: Vec<&Sprite> = font.sprites().collect();
+        assert!(sprites.len() > 2000);
+        for sprite in sprites {
+            let image = font.sprite_image(sprite, 0);
+            image.pixel(image.width - 1, image.height - 1);
+        }
+    }
+
+    #[cfg(feature = "legacy")]
+    #[test]
+    fn the_legacy_font_has_no_sprites() {
+        assert_eq!(Font::legacy().unwrap().sprites().count(), 0);
+    }
+}
