@@ -58,35 +58,7 @@ fn push_text_with_inheritance(
     style: Style,
     text: &mut MCText,
 ) {
-    if content.is_empty() {
-        return;
-    }
-
-    let parsed = MCText::parse(content);
-    if parsed.is_empty() {
-        text.push(Span {
-            text: content.to_string(),
-            color,
-            style,
-        });
-        return;
-    }
-
-    let has_color_codes = parsed.spans().iter().any(|s| s.color.is_some());
-    if !has_color_codes {
-        text.push(Span {
-            text: content.to_string(),
-            color,
-            style,
-        });
-        return;
-    }
-
-    for mut span in parsed.into_spans() {
-        if span.color.is_none() {
-            span.color = color;
-        }
-        span.style = span.style.merge(&style);
+    for span in MCText::parse_with_base(content, color, style).into_spans() {
         text.push(span);
     }
 }
@@ -96,10 +68,11 @@ fn extract_spans(
     parent_color: Option<TextColor>,
     parent_style: Style,
     text: &mut MCText,
-) {
+) -> (Option<TextColor>, Style) {
     match value {
         Value::String(s) => {
             push_text_with_inheritance(s, parent_color, parent_style, text);
+            (parent_color, parent_style)
         }
         Value::Object(obj) => {
             let color = extract_color(obj, parent_color);
@@ -122,14 +95,28 @@ fn extract_spans(
                     extract_spans(item, color, style, text);
                 }
             }
+
+            (color, style)
         }
-        Value::Array(arr) => {
-            for item in arr {
-                extract_spans(item, parent_color, parent_style, text);
-            }
-        }
-        _ => {}
+        Value::Array(items) => extract_array(items, parent_color, parent_style, text),
+        _ => (parent_color, parent_style),
     }
+}
+
+fn extract_array(
+    items: &[Value],
+    parent_color: Option<TextColor>,
+    parent_style: Style,
+    text: &mut MCText,
+) -> (Option<TextColor>, Style) {
+    let Some((first, rest)) = items.split_first() else {
+        return (parent_color, parent_style);
+    };
+    let (color, style) = extract_spans(first, parent_color, parent_style, text);
+    for item in rest {
+        extract_spans(item, color, style, text);
+    }
+    (color, style)
 }
 
 pub fn to_json(text: &MCText) -> String {
@@ -155,12 +142,8 @@ pub fn to_json(text: &MCText) -> String {
 fn span_to_json(span: &Span) -> String {
     let mut parts = Vec::new();
 
-    let escaped_text = span
-        .text
-        .replace('\\', "\\\\")
-        .replace('"', "\\\"")
-        .replace('\n', "\\n");
-    parts.push(format!(r#""text":"{}""#, escaped_text));
+    let escaped_text = Value::String(span.text.clone()).to_string();
+    parts.push(format!(r#""text":{}"#, escaped_text));
 
     if let Some(color) = span.color {
         let color_str = match color {

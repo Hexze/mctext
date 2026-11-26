@@ -1,10 +1,12 @@
 use std::ops::{Add, AddAssign};
 
 use crate::color::{NamedColor, TextColor};
-use crate::style::{Style, is_format_code, is_reset_code};
+use crate::style::{RESET_CODE, Style, is_reset_code};
 
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
+
+pub const FORMAT_SIGN: char = '\u{00A7}';
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
@@ -112,41 +114,46 @@ impl MCText {
     }
 
     pub fn parse(text: &str) -> Self {
+        Self::parse_with_base(text, None, Style::default())
+    }
+
+    pub(crate) fn parse_with_base(
+        text: &str,
+        base_color: Option<TextColor>,
+        base_style: Style,
+    ) -> Self {
         let mut spans = Vec::new();
         let mut current_text = String::new();
-        let mut current_color: Option<TextColor> = None;
-        let mut current_style = Style::default();
+        let mut current_color = base_color;
+        let mut current_style = base_style;
         let mut chars = text.chars().peekable();
 
         while let Some(ch) = chars.next() {
-            if ch == '\u{00A7}' {
-                if let Some(&code) = chars.peek() {
-                    if !current_text.is_empty() {
-                        spans.push(Span {
-                            text: std::mem::take(&mut current_text),
-                            color: current_color,
-                            style: current_style,
-                        });
-                    }
-
-                    chars.next();
-
-                    if is_reset_code(code) {
-                        current_color = None;
-                        current_style = Style::default();
-                    } else if let Some(named) = NamedColor::from_code(code) {
-                        current_color = Some(TextColor::Named(named));
-                        current_style = Style::default();
-                    } else if is_format_code(code) {
-                        if let Some(style) = Style::from_code(code) {
-                            current_style = current_style.merge(&style);
-                        }
-                    }
-                } else {
+            let code = match chars.peek() {
+                Some(&code) if ch == FORMAT_SIGN => code,
+                _ => {
                     current_text.push(ch);
+                    continue;
                 }
-            } else {
-                current_text.push(ch);
+            };
+            chars.next();
+
+            if !current_text.is_empty() {
+                spans.push(Span {
+                    text: std::mem::take(&mut current_text),
+                    color: current_color,
+                    style: current_style,
+                });
+            }
+
+            if is_reset_code(code) {
+                current_color = base_color;
+                current_style = base_style;
+            } else if let Some(named) = NamedColor::from_code(code) {
+                current_color = Some(TextColor::Named(named));
+                current_style = Style::default();
+            } else if let Some(style) = Style::from_code(code) {
+                current_style = current_style.merge(&style);
             }
         }
 
@@ -201,27 +208,25 @@ impl MCText {
 
     pub fn to_legacy(&self) -> String {
         let mut result = String::new();
+        let mut active_color: Option<NamedColor> = None;
+        let mut active_style = Style::default();
 
-        for span in &self.spans {
-            if let Some(TextColor::Named(color)) = span.color {
-                result.push('\u{00A7}');
-                result.push(color.code());
+        for span in self.spans.iter().filter(|span| !span.is_empty()) {
+            let color = span.color.map(TextColor::to_named);
+            let loses_formatting = active_style.merge(&span.style) != span.style;
+
+            if color != active_color || loses_formatting {
+                push_code(&mut result, color.map_or(RESET_CODE, NamedColor::code));
+                active_color = color;
+                active_style = Style::default();
             }
-            if span.style.bold {
-                result.push_str("\u{00A7}l");
+
+            for code in span.style.codes() {
+                if !active_style.contains(code) {
+                    push_code(&mut result, code);
+                }
             }
-            if span.style.italic {
-                result.push_str("\u{00A7}o");
-            }
-            if span.style.underlined {
-                result.push_str("\u{00A7}n");
-            }
-            if span.style.strikethrough {
-                result.push_str("\u{00A7}m");
-            }
-            if span.style.obfuscated {
-                result.push_str("\u{00A7}k");
-            }
+            active_style = span.style;
             result.push_str(&span.text);
         }
 
@@ -229,12 +234,17 @@ impl MCText {
     }
 }
 
+fn push_code(result: &mut String, code: char) {
+    result.push(FORMAT_SIGN);
+    result.push(code);
+}
+
 pub fn strip_codes(text: &str) -> String {
     let mut result = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
 
     while let Some(ch) = chars.next() {
-        if ch == '\u{00A7}' {
+        if ch == FORMAT_SIGN {
             chars.next();
         } else {
             result.push(ch);
@@ -249,7 +259,7 @@ pub fn count_visible_chars(text: &str) -> usize {
     let mut chars = text.chars().peekable();
 
     while let Some(ch) = chars.next() {
-        if ch == '\u{00A7}' {
+        if ch == FORMAT_SIGN {
             chars.next();
         } else {
             count += 1;

@@ -183,6 +183,21 @@ impl NamedColor {
             .find(|d| d.name == lookup)
             .map(|d| d.color)
     }
+
+    pub fn nearest(r: u8, g: u8, b: u8) -> NamedColor {
+        let distance = |data: &ColorData| {
+            let (cr, cg, cb) = data.rgb;
+            let dr = i32::from(r) - i32::from(cr);
+            let dg = i32::from(g) - i32::from(cg);
+            let db = i32::from(b) - i32::from(cb);
+            dr * dr + dg * dg + db * db
+        };
+        COLOR_TABLE
+            .iter()
+            .min_by_key(|data| distance(data))
+            .map(|data| data.color)
+            .expect("color table is not empty")
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -199,6 +214,13 @@ impl TextColor {
         }
     }
 
+    pub fn to_named(self) -> NamedColor {
+        match self {
+            TextColor::Named(named) => named,
+            TextColor::Rgb { r, g, b } => NamedColor::nearest(r, g, b),
+        }
+    }
+
     pub fn shadow_rgb(self) -> (u8, u8, u8) {
         let (r, g, b) = self.rgb();
         shadow_color(r, g, b)
@@ -206,7 +228,7 @@ impl TextColor {
 
     pub fn from_hex(hex: &str) -> Option<TextColor> {
         let hex = hex.strip_prefix('#').unwrap_or(hex);
-        if hex.len() != 6 {
+        if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
             return None;
         }
         let r = u8::from_str_radix(&hex[0..2], 16).ok()?;

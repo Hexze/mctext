@@ -1,6 +1,8 @@
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
+pub const RESET_CODE: char = 'r';
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub struct Style {
@@ -64,6 +66,22 @@ impl Style {
         }
     }
 
+    pub fn codes(&self) -> impl Iterator<Item = char> {
+        [
+            (self.bold, 'l'),
+            (self.italic, 'o'),
+            (self.underlined, 'n'),
+            (self.strikethrough, 'm'),
+            (self.obfuscated, 'k'),
+        ]
+        .into_iter()
+        .filter_map(|(enabled, code)| enabled.then_some(code))
+    }
+
+    pub fn contains(&self, code: char) -> bool {
+        Style::from_code(code).is_some_and(|style| self.merge(&style) == *self)
+    }
+
     pub fn is_empty(&self) -> bool {
         *self == Self::default()
     }
@@ -79,12 +97,8 @@ impl Style {
     }
 }
 
-pub fn is_format_code(code: char) -> bool {
-    matches!(code.to_ascii_lowercase(), 'l' | 'o' | 'n' | 'm' | 'k' | 'r')
-}
-
 pub fn is_reset_code(code: char) -> bool {
-    code.eq_ignore_ascii_case(&'r')
+    code.eq_ignore_ascii_case(&RESET_CODE)
 }
 
 #[cfg(test)]
