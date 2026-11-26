@@ -2,6 +2,7 @@ use std::fmt;
 use std::ops::{Add, AddAssign};
 
 use crate::color::{NamedColor, TextColor};
+use crate::sprite::{OBJECT_PLACEHOLDER, Sprite};
 use crate::style::{RESET_CODE, Style, is_reset_code};
 
 #[cfg(feature = "serde")]
@@ -9,9 +10,10 @@ use serde::{Deserialize, Serialize};
 
 pub const FORMAT_SIGN: char = '\u{00A7}';
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LegacyError {
     RgbColor(TextColor),
+    Sprite(Sprite),
 }
 
 impl fmt::Display for LegacyError {
@@ -19,6 +21,13 @@ impl fmt::Display for LegacyError {
         match self {
             LegacyError::RgbColor(color) => {
                 write!(f, "{} has no legacy formatting code", color.to_hex())
+            }
+            LegacyError::Sprite(sprite) => {
+                write!(
+                    f,
+                    "sprite {} cannot be written as legacy text",
+                    sprite.sprite
+                )
             }
         }
     }
@@ -29,9 +38,15 @@ impl std::error::Error for LegacyError {}
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub struct Span {
+    /// The span's text; [`OBJECT_PLACEHOLDER`] for a sprite.
     pub text: String,
     pub color: Option<TextColor>,
     pub style: Style,
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub sprite: Option<Sprite>,
 }
 
 impl Span {
@@ -40,6 +55,14 @@ impl Span {
             text: text.into(),
             color: None,
             style: Style::default(),
+            sprite: None,
+        }
+    }
+
+    pub fn from_sprite(sprite: Sprite) -> Self {
+        Self {
+            sprite: Some(sprite),
+            ..Self::new(OBJECT_PLACEHOLDER)
         }
     }
 
@@ -64,65 +87,62 @@ pub struct MCText {
     spans: Vec<Span>,
 }
 
+/// Builds text one span at a time; styling methods apply to the span being built.
 pub struct SpanBuilder {
     mctext: MCText,
-    text: String,
-    color: Option<TextColor>,
-    style: Style,
+    span: Span,
 }
 
 impl SpanBuilder {
     pub fn color(mut self, color: impl Into<TextColor>) -> Self {
-        self.color = Some(color.into());
+        self.span.color = Some(color.into());
         self
     }
 
     pub fn bold(mut self) -> Self {
-        self.style.bold = true;
+        self.span.style.bold = true;
         self
     }
 
     pub fn italic(mut self) -> Self {
-        self.style.italic = true;
+        self.span.style.italic = true;
         self
     }
 
     pub fn underlined(mut self) -> Self {
-        self.style.underlined = true;
+        self.span.style.underlined = true;
         self
     }
 
     pub fn strikethrough(mut self) -> Self {
-        self.style.strikethrough = true;
+        self.span.style.strikethrough = true;
         self
     }
 
     pub fn obfuscated(mut self) -> Self {
-        self.style.obfuscated = true;
+        self.span.style.obfuscated = true;
         self
     }
 
-    pub fn then(mut self, text: impl Into<String>) -> SpanBuilder {
-        self.mctext.spans.push(Span {
-            text: self.text,
-            color: self.color,
-            style: self.style,
-        });
-        SpanBuilder {
-            mctext: self.mctext,
-            text: text.into(),
-            color: None,
-            style: Style::default(),
-        }
+    pub fn then(self, text: impl Into<String>) -> SpanBuilder {
+        self.then_span(Span::new(text))
+    }
+
+    pub fn then_sprite(self, sprite: Sprite) -> SpanBuilder {
+        self.then_span(Span::from_sprite(sprite))
     }
 
     pub fn build(mut self) -> MCText {
-        self.mctext.spans.push(Span {
-            text: self.text,
-            color: self.color,
-            style: self.style,
-        });
+        self.mctext.spans.push(self.span);
         self.mctext
+    }
+
+    fn then_span(mut self, next: Span) -> SpanBuilder {
+        self.mctext.spans.push(self.span);
+        SpanBuilder {
+            mctext: self.mctext,
+            span: next,
+        }
     }
 }
 
@@ -158,9 +178,9 @@ impl MCText {
 
             if !current_text.is_empty() {
                 spans.push(Span {
-                    text: std::mem::take(&mut current_text),
                     color: current_color,
                     style: current_style,
+                    ..Span::new(std::mem::take(&mut current_text))
                 });
             }
 
@@ -177,9 +197,9 @@ impl MCText {
 
         if !current_text.is_empty() {
             spans.push(Span {
-                text: current_text,
                 color: current_color,
                 style: current_style,
+                ..Span::new(current_text)
             });
         }
 
@@ -201,9 +221,14 @@ impl MCText {
     pub fn span(self, text: impl Into<String>) -> SpanBuilder {
         SpanBuilder {
             mctext: self,
-            text: text.into(),
-            color: None,
-            style: Style::default(),
+            span: Span::new(text),
+        }
+    }
+
+    pub fn sprite(self, sprite: Sprite) -> SpanBuilder {
+        SpanBuilder {
+            mctext: self,
+            span: Span::from_sprite(sprite),
         }
     }
 
@@ -230,6 +255,9 @@ impl MCText {
         let mut active_style = Style::default();
 
         for span in self.spans.iter().filter(|span| !span.is_empty()) {
+            if let Some(sprite) = &span.sprite {
+                return Err(LegacyError::Sprite(sprite.clone()));
+            }
             let color = span.color.map(legacy_color).transpose()?;
             let loses_formatting = active_style.merge(&span.style) != span.style;
 

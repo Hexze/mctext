@@ -6,6 +6,7 @@ use super::FontOptions;
 use super::glyph::{Glyph, GlyphImage};
 use super::image::RgbaImage;
 use super::unihex::{self, SizeOverride, UnihexGlyph};
+use crate::identifier;
 use crate::pack::{AssetError, Pack, resource_path};
 
 const DEFAULT_BITMAP_HEIGHT: u32 = 8;
@@ -114,7 +115,7 @@ impl BitmapProvider {
 
 impl Loader<'_> {
     fn load_font(&mut self, id: &str) -> Result<(), AssetError> {
-        if !self.loaded.insert(normalize_id(id)) {
+        if !self.loaded.insert(identifier::qualify(id)) {
             return Ok(());
         }
         let path = resource_path(id, "font", ".json");
@@ -256,7 +257,7 @@ fn load_unihex(
     path: &str,
 ) -> Result<HashMap<char, UnihexGlyph>, AssetError> {
     let hex_id = string_field(provider, "hex_file", path)?;
-    let (namespace, file) = hex_id.split_once(':').unwrap_or(("minecraft", hex_id));
+    let (namespace, file) = identifier::split(hex_id);
     let hex_path = format!("assets/{namespace}/{file}");
     let overrides = size_overrides(provider, path)?;
     unihex::load(pack.read(&hex_path)?, &hex_path, &overrides)
@@ -331,13 +332,6 @@ fn single_char(text: &str) -> Option<char> {
     let mut characters = text.chars();
     let character = characters.next()?;
     characters.next().is_none().then_some(character)
-}
-
-fn normalize_id(id: &str) -> String {
-    match id.split_once(':') {
-        Some(_) => id.to_string(),
-        None => format!("minecraft:{id}"),
-    }
 }
 
 fn invalid_definition(path: &str, message: &str) -> AssetError {

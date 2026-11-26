@@ -1,4 +1,5 @@
 use crate::color::TextColor;
+use crate::sprite::{BLOCKS_ATLAS, Sprite};
 use crate::style::Style;
 use crate::text::{MCText, Span};
 use serde_json::{Map, Value};
@@ -78,17 +79,7 @@ fn extract_spans(
             let color = extract_color(obj, parent_color);
             let style = extract_style(obj, &parent_style);
 
-            if let Some(t) = obj.get("text").and_then(|v| v.as_str()) {
-                push_text_with_inheritance(t, color, style, text);
-            }
-
-            if let Some(translate) = obj.get("translate").and_then(|v| v.as_str()) {
-                text.push(Span {
-                    text: translate.to_string(),
-                    color,
-                    style,
-                });
-            }
+            push_contents(obj, color, style, text);
 
             if let Some(extra) = obj.get("extra").and_then(|v| v.as_array()) {
                 for item in extra {
@@ -101,6 +92,54 @@ fn extract_spans(
         Value::Array(items) => extract_array(items, parent_color, parent_style, text),
         _ => (parent_color, parent_style),
     }
+}
+
+/// A component's own content, matched in the game's order: text, translation, then object.
+fn push_contents(
+    obj: &Map<String, Value>,
+    color: Option<TextColor>,
+    style: Style,
+    text: &mut MCText,
+) {
+    let string = |key: &str| obj.get(key).and_then(Value::as_str);
+    if let Some(content) = string("text") {
+        push_text_with_inheritance(content, color, style, text);
+    } else if let Some(key) = string("translate") {
+        text.push(Span {
+            color,
+            style,
+            ..Span::new(key)
+        });
+    } else if let Some(sprite) = atlas_sprite(obj) {
+        text.push(Span {
+            color,
+            style,
+            ..Span::from_sprite(sprite)
+        });
+    } else if let Some(fallback) = obj.get("fallback").filter(|_| is_object(obj)) {
+        extract_spans(fallback, color, style, text);
+    }
+}
+
+/// The sprite of an `{"object": "atlas"}` component, or of one that leaves out `object` but
+/// names a `sprite`.
+fn atlas_sprite(obj: &Map<String, Value>) -> Option<Sprite> {
+    let kind = obj.get("object").and_then(Value::as_str);
+    if kind.is_some_and(|kind| kind != "atlas") {
+        return None;
+    }
+    let sprite = obj.get("sprite").and_then(Value::as_str)?;
+    let atlas = obj
+        .get("atlas")
+        .and_then(Value::as_str)
+        .unwrap_or(BLOCKS_ATLAS);
+    Some(Sprite::new(atlas, sprite))
+}
+
+fn is_object(obj: &Map<String, Value>) -> bool {
+    ["object", "sprite", "player"]
+        .iter()
+        .any(|key| obj.contains_key(*key))
 }
 
 fn extract_array(
@@ -142,8 +181,17 @@ pub fn to_json(text: &MCText) -> String {
 fn span_to_json(span: &Span) -> String {
     let mut parts = Vec::new();
 
-    let escaped_text = Value::String(span.text.clone()).to_string();
-    parts.push(format!(r#""text":{}"#, escaped_text));
+    match &span.sprite {
+        Some(sprite) => {
+            parts.push(r#""object":"atlas""#.to_string());
+            parts.push(format!(r#""atlas":{}"#, Value::from(sprite.atlas.as_str())));
+            parts.push(format!(
+                r#""sprite":{}"#,
+                Value::from(sprite.sprite.as_str())
+            ));
+        }
+        None => parts.push(format!(r#""text":{}"#, Value::from(span.text.as_str()))),
+    }
 
     if let Some(color) = span.color {
         let color_str = match color {

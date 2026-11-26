@@ -4,7 +4,7 @@ use std::io::{Cursor, Read};
 
 use zip::ZipArchive;
 
-const DEFAULT_NAMESPACE: &str = "minecraft";
+use crate::identifier;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AssetError {
@@ -55,7 +55,7 @@ impl Pack {
 
 /// Where a resource location such as `minecraft:font/ascii.png` lives inside a pack.
 pub(crate) fn resource_path(id: &str, folder: &str, suffix: &str) -> String {
-    let (namespace, path) = id.split_once(':').unwrap_or((DEFAULT_NAMESPACE, id));
+    let (namespace, path) = identifier::split(id);
     format!("assets/{namespace}/{folder}/{path}{suffix}")
 }
 
