@@ -1,6 +1,5 @@
 # Rust
 /target/
-Cargo.lock
 
 # Python
 __pycache__/
@@ -13,6 +12,9 @@ venv/
 node_modules/
 package.json
 package-lock.json
+
+# Packages
+/bindings/wasm/pkg/
 
 # Tools
 /tools/.cache/

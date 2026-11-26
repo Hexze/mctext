@@ -36,7 +36,7 @@ Looking for just the TTF files? Download them from the [releases page](https://g
 
 ```toml
 [dependencies]
-mctext = "1.0"
+mctext = "2.0"
 ```
 
 ### Python
@@ -202,14 +202,14 @@ render `scale` sets how many output pixels each unit covers.
 ### Rust
 
 ```rust
-use mctext::{Font, FontOptions, LayoutOptions, MCText, NamedColor, RenderOptions};
+use mctext::{Font, LayoutOptions, MCText, NamedColor, RenderOptions};
 
 let text = MCText::new()
     .span("Hello ").color(NamedColor::Red)
     .then("World").color(NamedColor::Red).bold()
     .build();
 
-let font = Font::modern(mctext::font::DEFAULT_FONT, FontOptions::default())?;
+let font = Font::modern()?;
 let layout = font.layout(&text, &LayoutOptions::default());
 let image = font.render_image(&layout, &RenderOptions { scale: 2.0, ..Default::default() });
 // image.pixels holds RGBA data, image.width × image.height
@@ -233,7 +233,7 @@ result = font.render(text, scale=2)
 ### JavaScript
 
 ```javascript
-const { MCText, Font } = require('@hexze/mctext');
+const { MCText, Font } = require('@hexze/mctext/render');
 
 let text = new MCText().span("Hello ").color("red").then("World").color("red").bold().build();
 

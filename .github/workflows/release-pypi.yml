@@ -2,9 +2,9 @@ name: Release PyPI
 
 on:
   workflow_dispatch:
-  workflow_run:
-    workflows: ["Release Fonts"]
-    types: [completed]
+  push:
+    tags:
+      - "v*"
 
 permissions:
   contents: read
@@ -12,7 +12,6 @@ permissions:
 jobs:
   linux:
     runs-on: ubuntu-latest
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     strategy:
       matrix:
         target: [x86_64, aarch64]
@@ -25,7 +24,7 @@ jobs:
         uses: PyO3/maturin-action@v1
         with:
           target: ${{ matrix.target }}
-          args: --release --out dist -m bindings/python/Cargo.toml -i python3.9 -i python3.10 -i python3.11 -i python3.12 -i python3.13
+          args: --release --out dist -m bindings/python/Cargo.toml
           sccache: "true"
           manylinux: auto
       - name: Upload wheels
@@ -36,7 +35,6 @@ jobs:
 
   windows:
     runs-on: windows-latest
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     strategy:
       matrix:
         target: [x64]
@@ -58,7 +56,6 @@ jobs:
 
   macos:
     runs-on: macos-latest
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     strategy:
       matrix:
         target: [x86_64, aarch64]
@@ -80,7 +77,6 @@ jobs:
 
   sdist:
     runs-on: ubuntu-latest
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     steps:
       - uses: actions/checkout@v4
       - name: Build sdist

@@ -1,6 +1,6 @@
 const { writeFileSync } = require("fs");
 const { createCanvas } = require("canvas");
-const { MCText, Font } = require("@hexze/mctext");
+const { MCText, Font } = require("@hexze/mctext/render");
 
 const font = Font.modern();
 

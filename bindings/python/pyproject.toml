@@ -8,25 +8,23 @@ dynamic = ["version"]
 description = "Minecraft text formatting, parsing, and rendering"
 readme = "README.md"
 license = { text = "MIT" }
-requires-python = ">=3.8"
+requires-python = ">=3.9"
 classifiers = [
     "Development Status :: 4 - Beta",
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.8",
+    "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Programming Language :: Rust",
     "Topic :: Games/Entertainment",
 ]
-keywords = ["minecraft", "chat", "formatting", "text"]
+keywords = ["minecraft", "chat", "formatting", "font", "text"]
 authors = [{ name = "Hexze" }]
 
 [project.urls]
 Repository = "https://github.com/hexze/mctext"
 Documentation = "https://github.com/hexze/mctext"
-
-[tool.maturin]
-features = ["pyo3/extension-module", "modern", "legacy", "sprites"]

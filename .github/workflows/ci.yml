@@ -24,11 +24,14 @@ jobs:
       - name: Clippy
         run: cargo clippy --all-targets --all-features -- -D warnings
 
+      - name: Clippy without fonts
+        run: cargo clippy -p mctext --all-targets --no-default-features -- -D warnings
+
       - name: Test
         run: cargo test --all-features
 
-  wasm:
-    name: WASM Build
+  npm:
+    name: npm Package
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -36,15 +39,29 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
 
-      - name: Install wasm-pack
-        run: curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh
+      - name: Find wasm-bindgen version
+        id: wasm-bindgen
+        run: echo "version=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/version = "\(.*\)"/\1/p')" >> "$GITHUB_OUTPUT"
 
-      - name: Build WASM
-        run: wasm-pack build bindings/wasm --target nodejs
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@${{ steps.wasm-bindgen.outputs.version }}
+
+      - name: Build package
+        run: python3 tools/build_npm.py
+
+      - name: Smoke test the packed package
+        run: |
+          cd bindings/wasm/pkg && npm pack --pack-destination "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP" && npm init -y && npm install ./hexze-mctext-*.tgz
+          cp "$GITHUB_WORKSPACE/bindings/wasm/tests/smoke.mjs" . && node smoke.mjs
 
   python:
-    name: Python Build
+    name: Python Package
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -52,10 +69,13 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.9"
 
-      - name: Install maturin
-        run: pip install maturin
+      - name: Build and install wheel
+        run: |
+          pip install maturin
+          maturin build --release -m bindings/python/Cargo.toml --out dist
+          pip install dist/*.whl
 
-      - name: Build Python wheel
-        run: maturin build --release -m bindings/python/Cargo.toml
+      - name: Smoke test
+        run: python bindings/python/tests/smoke.py

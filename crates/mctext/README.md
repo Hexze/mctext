@@ -36,13 +36,13 @@ Looking for just the TTF files? Download them from the [releases page](https://g
 
 ```toml
 [dependencies]
-mctext = "1.0"
+mctext = "2.0"
 
 # With the 1.8.9 font as well:
-mctext = { version = "1.0", features = ["legacy"] }
+mctext = { version = "2.0", features = ["legacy"] }
 
 # Parsing and formatting only, no bundled fonts:
-mctext = { version = "1.0", default-features = false }
+mctext = { version = "2.0", default-features = false }
 ```
 
 ```rust
