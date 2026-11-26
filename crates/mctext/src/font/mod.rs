@@ -1,15 +1,23 @@
 mod glyph;
 mod image;
+mod layout;
 #[cfg(feature = "legacy")]
 mod legacy;
 mod modern;
+mod obfuscation;
+mod render;
 mod unihex;
 
+use std::sync::OnceLock;
+
 pub use glyph::{Glyph, GlyphImage};
+pub use layout::{LINE_HEIGHT, LayoutOptions, PlacedEffect, PlacedGlyph, TextAlign, TextLayout};
+pub use render::{Bounds, Canvas, RenderOptions, Sampling};
 
 #[cfg(feature = "legacy")]
 use legacy::LegacyFont;
 use modern::ModernFont;
+use obfuscation::{ObfuscationTable, Random};
 
 use crate::pack::{AssetError, Pack};
 
@@ -23,6 +31,37 @@ const MODERN_PACK: &[u8] = include_bytes!("../../assets/modern.zip");
 #[cfg(feature = "legacy")]
 const LEGACY_PACK: &[u8] = include_bytes!("../../assets/legacy.zip");
 
+const MODERN_RULES: DrawRules = DrawRules {
+    bold_thickening: 0.1,
+    strikethrough: EffectLine {
+        top: 3.5,
+        bottom: 4.5,
+        lead: 1.0,
+    },
+    underline: EffectLine {
+        top: 8.0,
+        bottom: 9.0,
+        lead: 1.0,
+    },
+    effect_shadow_offset: None,
+};
+
+#[cfg(feature = "legacy")]
+const LEGACY_RULES: DrawRules = DrawRules {
+    bold_thickening: 0.0,
+    strikethrough: EffectLine {
+        top: 3.0,
+        bottom: 4.0,
+        lead: 0.0,
+    },
+    underline: EffectLine {
+        top: 8.0,
+        bottom: 9.0,
+        lead: 1.0,
+    },
+    effect_shadow_offset: Some(1.0),
+};
+
 /// The game's font options that switch providers on and off.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct FontOptions {
@@ -34,6 +73,24 @@ pub struct FontOptions {
 
 pub struct Font {
     source: FontSource,
+    obfuscation: OnceLock<ObfuscationTable>,
+}
+
+/// How a font version draws what is not a glyph.
+pub(crate) struct DrawRules {
+    /// How far bold glyphs are stretched past each edge.
+    pub bold_thickening: f32,
+    pub strikethrough: EffectLine,
+    pub underline: EffectLine,
+    /// The shadow offset of underlines and strikethroughs, or `None` to use the glyph's.
+    pub effect_shadow_offset: Option<f32>,
+}
+
+/// A horizontal line drawn under each character, from `lead` units before it to its advance.
+pub(crate) struct EffectLine {
+    pub top: f32,
+    pub bottom: f32,
+    pub lead: f32,
 }
 
 enum FontSource {
@@ -53,17 +110,20 @@ impl Font {
     #[cfg(feature = "legacy")]
     pub fn legacy() -> Result<Self, AssetError> {
         let font = LegacyFont::load(&Pack::from_zip(LEGACY_PACK)?)?;
-        Ok(Self {
-            source: FontSource::Legacy(Box::new(font)),
-        })
+        Ok(Self::with_source(FontSource::Legacy(Box::new(font))))
     }
 
     /// A font defined by a resource pack, read the way current Minecraft versions read it.
     pub fn from_pack(pack: &Pack, id: &str, options: FontOptions) -> Result<Self, AssetError> {
         let font = ModernFont::load(pack, id, options)?;
-        Ok(Self {
-            source: FontSource::Modern(font),
-        })
+        Ok(Self::with_source(FontSource::Modern(font)))
+    }
+
+    fn with_source(source: FontSource) -> Self {
+        Self {
+            source,
+            obfuscation: OnceLock::new(),
+        }
     }
 
     pub fn glyph(&self, character: char) -> Glyph<'_> {
@@ -71,6 +131,40 @@ impl Font {
             FontSource::Modern(font) => font.glyph(character),
             #[cfg(feature = "legacy")]
             FontSource::Legacy(font) => font.glyph(character),
+        }
+    }
+
+    pub(crate) fn rules(&self) -> &'static DrawRules {
+        match &self.source {
+            FontSource::Modern(_) => &MODERN_RULES,
+            #[cfg(feature = "legacy")]
+            FontSource::Legacy(_) => &LEGACY_RULES,
+        }
+    }
+
+    /// The character obfuscated text shows in place of `character`, if the game swaps it.
+    pub(crate) fn obfuscate(&self, character: char, random: &mut Random) -> char {
+        if !self.is_obfuscatable(character) {
+            return character;
+        }
+        let table = self.obfuscation.get_or_init(|| self.obfuscation_table());
+        let advance = self.glyph(character).measured_advance;
+        table.substitute(advance, random).unwrap_or(character)
+    }
+
+    fn is_obfuscatable(&self, character: char) -> bool {
+        match &self.source {
+            FontSource::Modern(_) => character != ' ',
+            #[cfg(feature = "legacy")]
+            FontSource::Legacy(font) => font.is_obfuscatable(character),
+        }
+    }
+
+    fn obfuscation_table(&self) -> ObfuscationTable {
+        match &self.source {
+            FontSource::Modern(font) => ObfuscationTable::new(font.characters()),
+            #[cfg(feature = "legacy")]
+            FontSource::Legacy(font) => ObfuscationTable::new(font.obfuscation_characters()),
         }
     }
 }

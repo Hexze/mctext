@@ -57,6 +57,16 @@ impl ModernFont {
         })
     }
 
+    /// Every character the font defines, with the advance it is drawn at.
+    pub fn characters(&self) -> impl Iterator<Item = (char, f32)> + '_ {
+        let mut seen = HashSet::new();
+        self.providers
+            .iter()
+            .flat_map(Provider::characters)
+            .filter(move |&character| seen.insert(character))
+            .map(|character| (character, self.glyph(character).advance))
+    }
+
     /// The first provider that defines `character` draws it, as in the game.
     pub fn glyph(&self, character: char) -> Glyph<'_> {
         self.providers
@@ -67,14 +77,29 @@ impl ModernFont {
 }
 
 impl Provider {
+    fn characters(&self) -> Box<dyn Iterator<Item = char> + '_> {
+        match self {
+            Provider::Space(advances) => Box::new(advances.keys().copied()),
+            Provider::Bitmap(bitmap) => Box::new(bitmap.cells.keys().copied()),
+            Provider::Unihex(glyphs) => Box::new(glyphs.keys().copied()),
+        }
+    }
+
     fn glyph(&self, character: char) -> Option<Glyph<'_>> {
         match self {
             Provider::Space(advances) => advances.get(&character).map(|&a| Glyph::space(a)),
             Provider::Bitmap(bitmap) => bitmap.glyph(character),
-            Provider::Unihex(glyphs) => glyphs
-                .get(&character)
-                .map(|glyph| Glyph::drawn(glyph.advance(), GlyphImage::from_unihex(glyph))),
+            Provider::Unihex(glyphs) => glyphs.get(&character).map(unihex_glyph),
         }
+    }
+}
+
+fn unihex_glyph(glyph: &UnihexGlyph) -> Glyph<'_> {
+    Glyph {
+        bold_offset: UnihexGlyph::OFFSET,
+        bold_advance: UnihexGlyph::OFFSET,
+        shadow_offset: UnihexGlyph::OFFSET,
+        ..Glyph::drawn(glyph.advance(), GlyphImage::from_unihex(glyph))
     }
 }
 

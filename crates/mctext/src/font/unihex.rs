@@ -24,6 +24,7 @@ pub(crate) struct SizeOverride {
 impl UnihexGlyph {
     pub const HEIGHT: u32 = 16;
     pub const SCALE: f32 = 0.5;
+    pub const OFFSET: f32 = 0.5;
 
     pub fn width(&self) -> u32 {
         self.right + 1 - self.left

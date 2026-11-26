@@ -15,6 +15,8 @@ const ASCII_PAGE_LEN: usize = (GRID * GRID) as usize;
 const PAGE_COUNT: usize = 256;
 const WIDE_GLYPH_LAST_COLUMN: u8 = 7;
 const FULL_CELL_LAST_COLUMN: u8 = 15;
+/// The shadow pass draws one unit down and right, but moves unicode glyphs back by one first.
+const UNICODE_SHADOW_OFFSET: f32 = 0.0;
 
 /// Minecraft 1.8.9's font, read the way its `FontRenderer` reads it.
 pub(crate) struct LegacyFont {
@@ -51,6 +53,18 @@ impl LegacyFont {
             glyph_sizes,
             pages,
         })
+    }
+
+    /// The characters obfuscated text may become: only those drawn from `ascii.png`.
+    pub fn obfuscation_characters(&self) -> impl Iterator<Item = (char, f32)> + '_ {
+        ASCII_PAGE
+            .chars()
+            .filter(|&character| character != '\0')
+            .map(|character| (character, self.glyph(character).measured_advance))
+    }
+
+    pub fn is_obfuscatable(&self, character: char) -> bool {
+        character != ' ' && ascii_cell(character).is_some()
     }
 
     pub fn glyph(&self, character: char) -> Glyph<'_> {
@@ -96,6 +110,7 @@ impl LegacyFont {
         let image = GlyphImage::from_sheet(page, region, UNIT_CELL / cell as f32, 0.0);
         Some(Glyph {
             measured_advance: span.measured_advance(),
+            shadow_offset: UNICODE_SHADOW_OFFSET,
             ..Glyph::drawn(span.drawn_advance(), image)
         })
     }
