@@ -1,6 +1,10 @@
 mod color;
+#[cfg(feature = "font")]
+pub mod font;
 pub mod fonts;
 mod json;
+#[cfg(feature = "font")]
+mod pack;
 mod style;
 mod text;
 
@@ -22,6 +26,11 @@ pub use fonts::{LEGACY_BOLD, LEGACY_BOLD_ITALIC, LEGACY_ITALIC, LEGACY_REGULAR};
 
 #[cfg(feature = "special-fonts")]
 pub use fonts::{ENCHANTING_REGULAR, ILLAGER_REGULAR};
+
+#[cfg(feature = "font")]
+pub use font::{Font, FontOptions, Glyph, GlyphImage};
+#[cfg(feature = "font")]
+pub use pack::{AssetError, Pack};
 
 pub use json::{ParseError, to_json, try_parse_json_component};
 pub use style::Style;
