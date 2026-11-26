@@ -6,7 +6,6 @@ from mctext.mctext import (
     Skins,
     Span,
     Style,
-    count_visible_chars,
     named_colors,
     strip_codes,
 )
@@ -22,7 +21,6 @@ __all__ = [
     "parse",
     "parse_json",
     "strip_codes",
-    "count_visible_chars",
     "named_colors",
     "Font",
     "RenderResult",

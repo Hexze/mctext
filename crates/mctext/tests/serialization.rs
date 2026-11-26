@@ -1,6 +1,4 @@
-use mctext::{
-    LegacyError, MCText, NamedColor, Style, TextColor, to_json, try_parse_json_component,
-};
+use mctext::{LegacyError, MCText, NamedColor, Style, TextColor};
 
 type StyledChar = (char, Option<TextColor>, Style);
 
@@ -22,8 +20,8 @@ fn assert_legacy_round_trip(text: &MCText) {
 }
 
 fn assert_json_round_trip(text: &MCText) {
-    let json = to_json(text);
-    let reparsed = try_parse_json_component(&json).expect("to_json output parses");
+    let json = text.to_json();
+    let reparsed = MCText::parse_json(&json).expect("to_json output parses");
     assert_eq!(styled_chars(&reparsed), styled_chars(text), "json: {json}");
 }
 
@@ -89,20 +87,20 @@ fn json_escapes_control_characters() {
 
 #[test]
 fn json_parses_format_codes_inside_text() {
-    let text = try_parse_json_component(r#"{"text":"§lHi"}"#).unwrap();
+    let text = MCText::parse_json(r#"{"text":"§lHi"}"#).unwrap();
     assert_eq!(text.plain_text(), "Hi");
     assert!(text.spans()[0].style.bold);
 }
 
 #[test]
 fn json_lone_format_code_produces_no_text() {
-    let text = try_parse_json_component(r#"{"text":"§l"}"#).unwrap();
+    let text = MCText::parse_json(r#"{"text":"§l"}"#).unwrap();
     assert_eq!(text.plain_text(), "");
 }
 
 #[test]
 fn json_reset_code_returns_to_component_style() {
-    let text = try_parse_json_component(r#"{"text":"a§lb§rc","color":"red"}"#).unwrap();
+    let text = MCText::parse_json(r#"{"text":"a§lb§rc","color":"red"}"#).unwrap();
     let c = styled_chars(&text);
     let red = Some(TextColor::Named(NamedColor::Red));
     assert_eq!(c[2], ('c', red, Style::default()));
@@ -110,7 +108,7 @@ fn json_reset_code_returns_to_component_style() {
 
 #[test]
 fn json_color_code_clears_component_formatting() {
-    let text = try_parse_json_component(r#"{"text":"a§cb","bold":true}"#).unwrap();
+    let text = MCText::parse_json(r#"{"text":"a§cb","bold":true}"#).unwrap();
     let c = styled_chars(&text);
     assert_eq!(c[0], ('a', None, Style::default().bold()));
     assert_eq!(
@@ -126,12 +124,12 @@ fn json_color_code_clears_component_formatting() {
 #[test]
 fn hex_color_with_multibyte_characters_is_rejected() {
     assert_eq!(TextColor::from_hex("#aéaaa"), None);
-    assert!(try_parse_json_component(r##"{"text":"x","color":"#aéaaa"}"##).is_ok());
+    assert!(MCText::parse_json(r##"{"text":"x","color":"#aéaaa"}"##).is_ok());
 }
 
 #[test]
 fn json_array_elements_inherit_from_the_first() {
-    let text = try_parse_json_component(
+    let text = MCText::parse_json(
         r#"[{"text":"a","color":"red","bold":true},"b",{"text":"c","bold":false}]"#,
     )
     .unwrap();

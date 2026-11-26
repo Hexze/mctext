@@ -110,10 +110,17 @@ enum FontSource {
 }
 
 impl Font {
-    /// A font from the bundled assets of the latest Minecraft release, such as [`DEFAULT_FONT`],
-    /// with the bundled block and item sprites when the `sprites` feature is on.
+    /// The latest Minecraft release's default font, from the bundled assets, with the bundled
+    /// block and item sprites when the `sprites` feature is on.
     #[cfg(feature = "modern")]
-    pub fn modern(id: &str, options: FontOptions) -> Result<Self, AssetError> {
+    pub fn modern() -> Result<Self, AssetError> {
+        Self::modern_with(DEFAULT_FONT, FontOptions::default())
+    }
+
+    /// One of the latest release's bundled fonts, such as [`ALT_FONT`], with the game's font
+    /// options.
+    #[cfg(feature = "modern")]
+    pub fn modern_with(id: &str, options: FontOptions) -> Result<Self, AssetError> {
         let pack = Pack::from_zip(MODERN_PACK)?;
         #[cfg(feature = "sprites")]
         let pack = pack.with_layer(Pack::from_zip(SPRITES_PACK)?);

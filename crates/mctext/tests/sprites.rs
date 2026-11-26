@@ -1,7 +1,4 @@
-use mctext::{
-    LegacyError, MCText, NamedColor, OBJECT_PLACEHOLDER, Sprite, TextColor, TextObject, to_json,
-    try_parse_json_component,
-};
+use mctext::{LegacyError, MCText, NamedColor, OBJECT_PLACEHOLDER, Sprite, TextColor, TextObject};
 
 fn sprites(text: &MCText) -> Vec<Option<Sprite>> {
     text.spans()
@@ -12,7 +9,7 @@ fn sprites(text: &MCText) -> Vec<Option<Sprite>> {
 
 #[test]
 fn shorthand_sprite_defaults_to_the_blocks_atlas() {
-    let text = try_parse_json_component(r#"{"sprite":"minecraft:block/water_still"}"#).unwrap();
+    let text = MCText::parse_json(r#"{"sprite":"minecraft:block/water_still"}"#).unwrap();
     assert_eq!(
         sprites(&text),
         [Some(Sprite::new(
@@ -27,7 +24,7 @@ fn shorthand_sprite_defaults_to_the_blocks_atlas() {
 fn explicit_atlas_sprites_keep_their_atlas_and_style() {
     let json =
         r#"{"object":"atlas","atlas":"items","sprite":"item/diamond","color":"aqua","bold":true}"#;
-    let text = try_parse_json_component(json).unwrap();
+    let text = MCText::parse_json(json).unwrap();
     let span = &text.spans()[0];
     assert_eq!(
         sprites(&text)[0],
@@ -40,7 +37,7 @@ fn explicit_atlas_sprites_keep_their_atlas_and_style() {
 #[test]
 fn sprite_children_follow_the_sprite() {
     let json = r#"{"sprite":"block/fire_0","color":"gold","extra":[" hot"]}"#;
-    let text = try_parse_json_component(json).unwrap();
+    let text = MCText::parse_json(json).unwrap();
     assert_eq!(text.spans().len(), 2);
     assert_eq!(text.spans()[1].text, " hot");
     assert_eq!(
@@ -57,7 +54,7 @@ fn sprites_round_trip_through_json() {
         .then(" water ")
         .then_sprite(Sprite::new("items", "item/diamond"))
         .build();
-    let reparsed = try_parse_json_component(&to_json(&text)).unwrap();
+    let reparsed = MCText::parse_json(&text.to_json()).unwrap();
     assert_eq!(reparsed, text);
 }
 
@@ -73,14 +70,13 @@ fn legacy_codes_cannot_hold_sprites() {
 
 #[cfg(feature = "sprites")]
 mod textures {
-    use mctext::font::DEFAULT_FONT;
+
     use mctext::{
-        Font, FontOptions, GlyphImage, LayoutOptions, MCText, NamedColor, RenderOptions, Sprite,
-        TextImage,
+        Font, GlyphImage, LayoutOptions, MCText, NamedColor, RenderOptions, Sprite, TextImage,
     };
 
     fn font() -> Font {
-        Font::modern(DEFAULT_FONT, FontOptions::default()).unwrap()
+        Font::modern().unwrap()
     }
 
     fn pixels(image: &GlyphImage) -> Vec<[u8; 4]> {

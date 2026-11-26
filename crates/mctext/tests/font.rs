@@ -1,6 +1,6 @@
 #![cfg(all(feature = "modern", feature = "legacy"))]
 
-use mctext::font::{ALT_FONT, DEFAULT_FONT, ILLAGER_ALT_FONT, UNIFORM_FONT};
+use mctext::{ALT_FONT, DEFAULT_FONT, ILLAGER_ALT_FONT, UNIFORM_FONT};
 use mctext::{Font, FontOptions, GlyphImage};
 
 const SHARED_ADVANCES: &[(char, f32)] = &[
@@ -49,7 +49,7 @@ const MODERN_ONLY_ADVANCES: &[(char, f32)] = &[
 ];
 
 fn modern() -> Font {
-    Font::modern(DEFAULT_FONT, FontOptions::default()).expect("bundled modern font loads")
+    Font::modern().expect("bundled modern font loads")
 }
 
 fn legacy() -> Font {
@@ -127,14 +127,14 @@ fn modern_uniform_option_draws_everything_with_unifont() {
         uniform: true,
         ..FontOptions::default()
     };
-    let font = Font::modern(DEFAULT_FONT, options).unwrap();
+    let font = Font::modern_with(DEFAULT_FONT, options).unwrap();
     assert_eq!(font.glyph('A').image.unwrap().scale, 0.5);
 }
 
 #[test]
 fn modern_special_fonts_load() {
     for id in [UNIFORM_FONT, ALT_FONT, ILLAGER_ALT_FONT] {
-        let font = Font::modern(id, FontOptions::default()).unwrap();
+        let font = Font::modern_with(id, FontOptions::default()).unwrap();
         assert!(font.glyph('a').image.is_some(), "{id}");
     }
 }
@@ -145,7 +145,7 @@ fn modern_japanese_variants_load() {
         japanese_variants: true,
         ..FontOptions::default()
     };
-    let font = Font::modern(DEFAULT_FONT, options).unwrap();
+    let font = Font::modern_with(DEFAULT_FONT, options).unwrap();
     assert_eq!(font.glyph('中').advance, 9.0);
 }
 

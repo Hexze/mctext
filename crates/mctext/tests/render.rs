@@ -1,16 +1,13 @@
 #![cfg(all(feature = "modern", feature = "legacy"))]
 
-use mctext::font::{
-    Canvas, DEFAULT_FONT, LINE_HEIGHT, LayoutOptions, RenderOptions, Sampling, TextAlign,
-    TextLayout,
-};
-use mctext::{Font, FontOptions, MCText, NamedColor};
+use mctext::{Canvas, LINE_HEIGHT, LayoutOptions, RenderOptions, Sampling, TextAlign, TextLayout};
+use mctext::{Font, MCText, NamedColor};
 
 const CANVAS_SIZE: u32 = 32;
 const ORIGIN: f32 = 4.0;
 
 fn modern() -> Font {
-    Font::modern(DEFAULT_FONT, FontOptions::default()).unwrap()
+    Font::modern().unwrap()
 }
 
 fn legacy() -> Font {

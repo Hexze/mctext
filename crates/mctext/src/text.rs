@@ -2,6 +2,7 @@ use std::fmt;
 use std::ops::{Add, AddAssign};
 
 use crate::color::{NamedColor, TextColor};
+use crate::json::{self, ParseError};
 use crate::object::{OBJECT_PLACEHOLDER, PlayerHead, Sprite, TextObject};
 use crate::style::{RESET_CODE, Style, is_reset_code};
 
@@ -241,13 +242,13 @@ impl MCText {
         self.spans.is_empty() || self.spans.iter().all(|s| s.is_empty())
     }
 
-    pub fn append(&mut self, other: MCText) {
-        self.spans.extend(other.spans);
+    /// Parses a JSON text component, as chat, signs and books store text.
+    pub fn parse_json(json: &str) -> Result<Self, ParseError> {
+        json::parse(json)
     }
 
-    pub fn concat(mut self, other: MCText) -> Self {
-        self.spans.extend(other.spans);
-        self
+    pub fn to_json(&self) -> String {
+        json::write(self)
     }
 
     pub fn plain_text(&self) -> String {
@@ -312,21 +313,6 @@ pub fn strip_codes(text: &str) -> String {
     result
 }
 
-pub fn count_visible_chars(text: &str) -> usize {
-    let mut count = 0;
-    let mut chars = text.chars().peekable();
-
-    while let Some(ch) = chars.next() {
-        if ch == FORMAT_SIGN {
-            chars.next();
-        } else {
-            count += 1;
-        }
-    }
-
-    count
-}
-
 impl<'a> IntoIterator for &'a MCText {
     type Item = &'a Span;
     type IntoIter = std::slice::Iter<'a, Span>;
@@ -336,17 +322,32 @@ impl<'a> IntoIterator for &'a MCText {
     }
 }
 
+impl FromIterator<Span> for MCText {
+    fn from_iter<I: IntoIterator<Item = Span>>(spans: I) -> Self {
+        Self {
+            spans: spans.into_iter().collect(),
+        }
+    }
+}
+
+impl From<Vec<Span>> for MCText {
+    fn from(spans: Vec<Span>) -> Self {
+        Self { spans }
+    }
+}
+
 impl Add for MCText {
     type Output = MCText;
 
-    fn add(self, other: MCText) -> MCText {
-        self.concat(other)
+    fn add(mut self, other: MCText) -> MCText {
+        self += other;
+        self
     }
 }
 
 impl AddAssign for MCText {
     fn add_assign(&mut self, other: MCText) {
-        self.append(other);
+        self.spans.extend(other.spans);
     }
 }
 
@@ -384,7 +385,18 @@ mod tests {
     }
 
     #[test]
-    fn test_concat() {
+    fn test_from_spans() {
+        let spans = vec![
+            Span::new("Hello ").with_color(NamedColor::Red),
+            Span::new("World"),
+        ];
+        let collected: MCText = spans.clone().into_iter().collect();
+        assert_eq!(collected, MCText::from(spans));
+        assert_eq!(collected.plain_text(), "Hello World");
+    }
+
+    #[test]
+    fn test_add() {
         let a = MCText::new().span("Hello ").color(NamedColor::Red).build();
         let b = MCText::new().span("World").color(NamedColor::Blue).build();
 

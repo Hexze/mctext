@@ -4,7 +4,7 @@ const BACKGROUND: [u8; 4] = [24, 24, 24, 255];
 const SCALE: f32 = 2.0;
 
 fn main() {
-    let font = Font::modern(mctext::font::DEFAULT_FONT, Default::default()).unwrap();
+    let font = Font::modern().unwrap();
 
     let legacy = MCText::parse("§cr§6a§ei§an§bb§9o§dw §ftext");
 

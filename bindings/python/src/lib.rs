@@ -185,7 +185,7 @@ impl MCText {
 
     #[staticmethod]
     fn parse_json(json: &str) -> PyResult<Self> {
-        ::mctext::try_parse_json_component(json)
+        RustMCText::parse_json(json)
             .map(|inner| Self { inner })
             .map_err(|e| pyo3::exceptions::PyValueError::new_err(e.to_string()))
     }
@@ -201,7 +201,7 @@ impl MCText {
     }
 
     fn to_json(&self) -> String {
-        ::mctext::to_json(&self.inner)
+        self.inner.to_json()
     }
 
     fn spans(&self) -> Vec<Span> {
@@ -224,9 +224,9 @@ impl MCText {
         self.inner.is_empty()
     }
 
-    fn concat(&self, other: &MCText) -> MCText {
+    fn __add__(&self, other: &MCText) -> MCText {
         MCText {
-            inner: self.inner.clone().concat(other.inner.clone()),
+            inner: self.inner.clone() + other.inner.clone(),
         }
     }
 
@@ -307,11 +307,6 @@ fn strip_codes(text: &str) -> String {
 }
 
 #[pyfunction]
-fn count_visible_chars(text: &str) -> usize {
-    ::mctext::count_visible_chars(text)
-}
-
-#[pyfunction]
 fn named_colors() -> Vec<(String, char, (u8, u8, u8))> {
     NamedColor::ALL
         .iter()
@@ -359,7 +354,7 @@ mod rendering {
                 uniform,
                 japanese_variants,
             };
-            load(RustFont::modern(id, options))
+            load(RustFont::modern_with(id, options))
         }
 
         #[cfg(feature = "legacy")]
@@ -497,7 +492,6 @@ fn mctext(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Color>()?;
     m.add_class::<Style>()?;
     m.add_function(wrap_pyfunction!(strip_codes, m)?)?;
-    m.add_function(wrap_pyfunction!(count_visible_chars, m)?)?;
     m.add_function(wrap_pyfunction!(named_colors, m)?)?;
 
     #[cfg(feature = "font")]

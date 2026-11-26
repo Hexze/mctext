@@ -1,12 +1,12 @@
 use mctext::{
     MCText, NamedColor, OBJECT_PLACEHOLDER, PlayerHead, PlayerProfile, ProfileProperty, TextObject,
-    Uuid, to_json, try_parse_json_component,
+    Uuid,
 };
 
 const NOTCH_ID: &str = "069a79f4-44e9-4726-a5be-fca90e38aaf5";
 
 fn head(json: &str) -> PlayerHead {
-    let text = try_parse_json_component(json).unwrap();
+    let text = MCText::parse_json(json).unwrap();
     match text.spans()[0].object.clone() {
         Some(TextObject::PlayerHead(head)) => head,
         other => panic!("expected a player head, got {other:?}"),
@@ -61,7 +61,7 @@ fn uuids_parse_with_or_without_hyphens() {
 
 #[test]
 fn heads_are_one_placeholder_character() {
-    let text = try_parse_json_component(r#"{"player":"Notch","color":"red"}"#).unwrap();
+    let text = MCText::parse_json(r#"{"player":"Notch","color":"red"}"#).unwrap();
     assert_eq!(text.plain_text(), OBJECT_PLACEHOLDER.to_string());
     assert_eq!(text.spans()[0].color, Some(NamedColor::Red.into()));
 }
@@ -85,29 +85,28 @@ fn heads_round_trip_through_json() {
             hat: false,
         })
         .build();
-    assert_eq!(try_parse_json_component(&to_json(&text)).unwrap(), text);
+    assert_eq!(MCText::parse_json(&text.to_json()).unwrap(), text);
 }
 
 #[test]
 fn unknown_object_types_show_their_fallback() {
     let json = r#"{"object":"hologram","fallback":{"text":"[?]"}}"#;
-    assert_eq!(try_parse_json_component(json).unwrap().plain_text(), "[?]");
+    assert_eq!(MCText::parse_json(json).unwrap().plain_text(), "[?]");
 }
 
 #[cfg(feature = "sprites")]
 mod rendering {
     use super::NOTCH_ID;
-    use mctext::font::DEFAULT_FONT;
+
     use mctext::{
-        Font, FontOptions, LayoutOptions, MCText, PlayerHead, PlayerProfile, RenderOptions, Skins,
-        Uuid,
+        Font, LayoutOptions, MCText, PlayerHead, PlayerProfile, RenderOptions, Skins, Uuid,
     };
 
     const RED: [u8; 4] = [255, 0, 0, 255];
     const BLUE: [u8; 4] = [0, 0, 255, 255];
 
     fn font() -> Font {
-        Font::modern(DEFAULT_FONT, FontOptions::default()).unwrap()
+        Font::modern().unwrap()
     }
 
     /// The 8×8 face a head draws, at scale 1 without a shadow.

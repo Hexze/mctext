@@ -128,7 +128,7 @@ impl MCText {
 
     #[wasm_bindgen(js_name = parseJson)]
     pub fn parse_json(json: &str) -> Result<MCText, JsError> {
-        mctext::try_parse_json_component(json)
+        RustMCText::parse_json(json)
             .map(|inner| Self { inner })
             .map_err(|e| JsError::new(&e.to_string()))
     }
@@ -147,7 +147,7 @@ impl MCText {
 
     #[wasm_bindgen(js_name = toJson)]
     pub fn to_json(&self) -> String {
-        mctext::to_json(&self.inner)
+        self.inner.to_json()
     }
 
     pub fn spans(&self) -> JsValue {
@@ -162,7 +162,7 @@ impl MCText {
 
     pub fn concat(&self, other: &MCText) -> MCText {
         MCText {
-            inner: self.inner.clone().concat(other.inner.clone()),
+            inner: self.inner.clone() + other.inner.clone(),
         }
     }
 
@@ -249,11 +249,6 @@ impl SpanBuilder {
 #[wasm_bindgen(js_name = stripCodes)]
 pub fn strip_codes(text: &str) -> String {
     mctext::strip_codes(text)
-}
-
-#[wasm_bindgen(js_name = countVisibleChars)]
-pub fn count_visible_chars(text: &str) -> usize {
-    mctext::count_visible_chars(text)
 }
 
 #[wasm_bindgen(js_name = namedColors)]
@@ -353,8 +348,8 @@ mod rendering {
                 uniform: options.uniform,
                 japanese_variants: options.japanese_variants,
             };
-            let id = options.id.as_deref().unwrap_or(mctext::font::DEFAULT_FONT);
-            load(RustFont::modern(id, font_options))
+            let id = options.id.as_deref().unwrap_or(mctext::DEFAULT_FONT);
+            load(RustFont::modern_with(id, font_options))
         }
 
         #[cfg(feature = "legacy")]

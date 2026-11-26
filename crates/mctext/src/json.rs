@@ -22,7 +22,7 @@ impl fmt::Display for ParseError {
 
 impl std::error::Error for ParseError {}
 
-pub fn try_parse_json_component(json: &str) -> Result<MCText, ParseError> {
+pub(crate) fn parse(json: &str) -> Result<MCText, ParseError> {
     let value =
         serde_json::from_str::<Value>(json).map_err(|e| ParseError::InvalidJson(e.to_string()))?;
     Ok(parse_value(&value))
@@ -233,7 +233,7 @@ fn extract_array(
     (color, style)
 }
 
-pub fn to_json(text: &MCText) -> String {
+pub(crate) fn write(text: &MCText) -> String {
     if text.spans().is_empty() {
         return r#"{"text":""}"#.to_string();
     }
@@ -357,7 +357,7 @@ mod tests {
     #[test]
     fn test_parse_json() {
         let json = r#"{"text":"","extra":[{"text":"Hello ","color":"gold"},{"text":"World","color":"aqua"}]}"#;
-        let text = try_parse_json_component(json).unwrap();
+        let text = MCText::parse_json(json).unwrap();
         assert_eq!(text.plain_text(), "Hello World");
         assert_eq!(text.spans().len(), 2);
     }
@@ -366,7 +366,7 @@ mod tests {
     fn test_to_json() {
         let mut text = MCText::new();
         text.push(Span::new("Hello").with_color(NamedColor::Gold));
-        let json = to_json(&text);
+        let json = text.to_json();
         assert!(json.contains("gold") && json.contains("Hello"));
     }
 }

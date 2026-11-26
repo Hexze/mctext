@@ -3,7 +3,7 @@ use mctext::{Canvas, Font, LayoutOptions, MCText, NamedColor, RenderOptions};
 const BACKGROUND: [u8; 4] = [24, 24, 24, 255];
 
 fn main() {
-    let font = Font::modern(mctext::font::DEFAULT_FONT, Default::default()).unwrap();
+    let font = Font::modern().unwrap();
 
     let text = MCText::new()
         .span("hello ")

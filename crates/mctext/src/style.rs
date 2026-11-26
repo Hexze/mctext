@@ -62,7 +62,7 @@ impl Style {
         .filter_map(|(enabled, code)| enabled.then_some(code))
     }
 
-    pub fn contains(&self, code: char) -> bool {
+    pub(crate) fn contains(&self, code: char) -> bool {
         Style::from_code(code).is_some_and(|style| self.merge(&style) == *self)
     }
 

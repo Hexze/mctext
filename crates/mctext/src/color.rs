@@ -199,9 +199,10 @@ impl TextColor {
         }
     }
 
+    /// The color the game draws this color's text shadow in: a quarter of each channel.
     pub fn shadow_rgb(self) -> (u8, u8, u8) {
         let (r, g, b) = self.rgb();
-        shadow_color(r, g, b)
+        (r / 4, g / 4, b / 4)
     }
 
     pub fn from_hex(hex: &str) -> Option<TextColor> {
@@ -265,10 +266,6 @@ impl<'de> Deserialize<'de> for TextColor {
         let s = String::deserialize(deserializer)?;
         TextColor::parse(&s).ok_or_else(|| serde::de::Error::custom("invalid color"))
     }
-}
-
-pub fn shadow_color(r: u8, g: u8, b: u8) -> (u8, u8, u8) {
-    (r / 4, g / 4, b / 4)
 }
 
 #[cfg(test)]

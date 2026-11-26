@@ -1,6 +1,6 @@
 mod color;
 #[cfg(feature = "font")]
-pub mod font;
+mod font;
 mod identifier;
 mod json;
 mod object;
@@ -9,21 +9,20 @@ mod pack;
 mod style;
 mod text;
 
-pub use color::{NamedColor, TextColor, shadow_color};
-pub use json::{ParseError, to_json, try_parse_json_component};
+pub use color::{NamedColor, TextColor};
+pub use json::ParseError;
 pub use object::{
     BLOCKS_ATLAS, OBJECT_PLACEHOLDER, PlayerHead, PlayerProfile, ProfileProperty, Sprite,
     TextObject, Uuid,
 };
 pub use style::Style;
-pub use text::{
-    FORMAT_SIGN, LegacyError, MCText, Span, SpanBuilder, count_visible_chars, strip_codes,
-};
+pub use text::{FORMAT_SIGN, LegacyError, MCText, Span, SpanBuilder, strip_codes};
 
 #[cfg(feature = "font")]
 pub use font::{
-    Bounds, Canvas, Font, FontOptions, Glyph, GlyphImage, LINE_HEIGHT, LayoutOptions, PlacedEffect,
-    PlacedGlyph, RenderOptions, Sampling, Skins, TextAlign, TextImage, TextLayout,
+    ALT_FONT, Bounds, Canvas, DEFAULT_FONT, Font, FontOptions, Glyph, GlyphImage, ILLAGER_ALT_FONT,
+    LINE_HEIGHT, LayoutOptions, PlacedEffect, PlacedGlyph, RenderOptions, Sampling, Skins,
+    TextAlign, TextImage, TextLayout, UNIFORM_FONT,
 };
 #[cfg(feature = "font")]
 pub use pack::{AssetError, Pack};
