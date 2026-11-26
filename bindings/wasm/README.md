@@ -15,7 +15,7 @@ Minecraft text formatting, parsing, and rendering library. Features all the exac
 - **Builder API** - Fluent interface for constructing formatted text
 - **Color Support** - All 16 named Minecraft colors plus RGB hex colors
 - **Style Handling** - Bold, italic, underlined, strikethrough, obfuscated
-- **Font Rendering** - Measure and render text with authentic Minecraft fonts
+- **Font Rendering** - Pixel-exact text rendering with Minecraft's own glyphs
 - **Legacy Support** - Parse `§` formatting codes and JSON chat components
 
 ## Font Showcase

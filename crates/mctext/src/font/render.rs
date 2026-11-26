@@ -25,13 +25,18 @@ pub enum Sampling {
 
 #[derive(Debug, Clone, Copy)]
 pub struct RenderOptions {
-    /// Pixel position of the layout's top left.
-    pub x: f32,
-    pub y: f32,
     /// Pixels per text unit; the game's GUI scale.
     pub scale: f32,
     pub shadow: bool,
     pub sampling: Sampling,
+}
+
+/// A transparent RGBA image holding one rendered layout.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TextImage {
+    pub width: u32,
+    pub height: u32,
+    pub pixels: Vec<u8>,
 }
 
 /// An RGBA image to draw into, row by row from the top left.
@@ -63,6 +68,13 @@ struct Quad<'a> {
     image: Option<GlyphImage<'a>>,
 }
 
+/// Pixel position of a layout's top left.
+#[derive(Clone, Copy)]
+struct Origin {
+    x: f32,
+    y: f32,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Pass {
     Shadow,
@@ -72,8 +84,6 @@ enum Pass {
 impl Default for RenderOptions {
     fn default() -> Self {
         Self {
-            x: 0.0,
-            y: 0.0,
             scale: 1.0,
             shadow: true,
             sampling: Sampling::Nearest,
@@ -126,10 +136,44 @@ impl<'a> Canvas<'a> {
 }
 
 impl Font {
-    /// Draws `layout` the way the game does: every shadow first, then the text over them.
-    pub fn render(&self, layout: &TextLayout, canvas: &mut Canvas, options: &RenderOptions) {
+    /// Draws `layout` with its top left at pixel (`x`, `y`) the way the game does: every shadow
+    /// first, then the text over them.
+    pub fn render(
+        &self,
+        layout: &TextLayout,
+        canvas: &mut Canvas,
+        x: f32,
+        y: f32,
+        options: &RenderOptions,
+    ) {
+        let origin = Origin { x, y };
         for quad in self.quads(layout, options.shadow) {
-            draw_quad(canvas, &quad, options);
+            draw_quad(canvas, &quad, origin, options);
+        }
+    }
+
+    /// Draws `layout` into a new image just large enough for its lines and everything drawn
+    /// past them: shadows, and glyphs that rise above the line.
+    pub fn render_image(&self, layout: &TextLayout, options: &RenderOptions) -> TextImage {
+        let line_box = Bounds {
+            left: 0.0,
+            top: 0.0,
+            right: layout.width,
+            bottom: layout.height,
+        };
+        let area = self
+            .bounds(layout, options.shadow)
+            .map_or(line_box, |drawn| drawn.union(line_box));
+        let width = ((area.right - area.left) * options.scale).ceil() as u32;
+        let height = ((area.bottom - area.top) * options.scale).ceil() as u32;
+        let mut pixels = vec![0; width as usize * height as usize * RGBA];
+        let mut canvas = Canvas::new(&mut pixels, width, height);
+        let (x, y) = (-area.left * options.scale, -area.top * options.scale);
+        self.render(layout, &mut canvas, x, y, options);
+        TextImage {
+            width,
+            height,
+            pixels,
         }
     }
 
@@ -138,12 +182,7 @@ impl Font {
         self.quads(layout, shadow)
             .iter()
             .map(Quad::bounds)
-            .reduce(|a, b| Bounds {
-                left: a.left.min(b.left),
-                top: a.top.min(b.top),
-                right: a.right.max(b.right),
-                bottom: a.bottom.max(b.bottom),
-            })
+            .reduce(Bounds::union)
     }
 
     fn quads<'a>(&'a self, layout: &TextLayout, shadow: bool) -> Vec<Quad<'a>> {
@@ -208,6 +247,17 @@ impl Font {
             });
         }
         quads.push(base);
+    }
+}
+
+impl Bounds {
+    pub fn union(self, other: Bounds) -> Bounds {
+        Bounds {
+            left: self.left.min(other.left),
+            top: self.top.min(other.top),
+            right: self.right.max(other.right),
+            bottom: self.bottom.max(other.bottom),
+        }
     }
 }
 
@@ -277,22 +327,22 @@ fn italic_shear(y: f32) -> f32 {
     ITALIC_SHEAR_AT_TOP - ITALIC_SHEAR_PER_UNIT * y
 }
 
-fn draw_quad(canvas: &mut Canvas, quad: &Quad, options: &RenderOptions) {
+fn draw_quad(canvas: &mut Canvas, quad: &Quad, origin: Origin, options: &RenderOptions) {
     let bounds = quad.bounds();
-    let to_pixels = |origin: f32, units: f32| origin + units * options.scale;
+    let to_pixels = |start: f32, units: f32| start + units * options.scale;
     let columns = pixel_range(
-        to_pixels(options.x, bounds.left),
-        to_pixels(options.x, bounds.right),
+        to_pixels(origin.x, bounds.left),
+        to_pixels(origin.x, bounds.right),
         canvas.width,
     );
     let rows = pixel_range(
-        to_pixels(options.y, bounds.top),
-        to_pixels(options.y, bounds.bottom),
+        to_pixels(origin.y, bounds.top),
+        to_pixels(origin.y, bounds.bottom),
         canvas.height,
     );
     match options.sampling {
-        Sampling::Nearest => draw_nearest(canvas, quad, options, columns, rows),
-        Sampling::Area => draw_area(canvas, quad, options, columns, rows),
+        Sampling::Nearest => draw_nearest(canvas, quad, origin, options.scale, columns, rows),
+        Sampling::Area => draw_area(canvas, quad, origin, options.scale, columns, rows),
     }
 }
 
@@ -300,21 +350,22 @@ fn draw_quad(canvas: &mut Canvas, quad: &Quad, options: &RenderOptions) {
 fn draw_nearest(
     canvas: &mut Canvas,
     quad: &Quad,
-    options: &RenderOptions,
+    origin: Origin,
+    scale: f32,
     columns: Range<u32>,
     rows: Range<u32>,
 ) {
-    let units_per_pixel = 1.0 / options.scale;
+    let units_per_pixel = 1.0 / scale;
     let (inverse_width, inverse_height) = (1.0 / quad.width, 1.0 / quad.height);
     for py in rows {
-        let y = (py as f32 + PIXEL_CENTER - options.y) * units_per_pixel;
+        let y = (py as f32 + PIXEL_CENTER - origin.y) * units_per_pixel;
         let down = (y - quad.top) * inverse_height;
         if !(0.0..1.0).contains(&down) {
             continue;
         }
         let row_left = quad.left + quad.shear_at(down);
         for px in columns.clone() {
-            let x = (px as f32 + PIXEL_CENTER - options.x) * units_per_pixel;
+            let x = (px as f32 + PIXEL_CENTER - origin.x) * units_per_pixel;
             let across = (x - row_left) * inverse_width;
             if !(0.0..1.0).contains(&across) {
                 continue;
@@ -330,17 +381,17 @@ fn draw_nearest(
 fn draw_area(
     canvas: &mut Canvas,
     quad: &Quad,
-    options: &RenderOptions,
+    origin: Origin,
+    scale: f32,
     columns: Range<u32>,
     rows: Range<u32>,
 ) {
     let samples = area_sample_offsets();
-    let to_units =
-        |pixel: u32, offset: f32, origin: f32| (pixel as f32 + offset - origin) / options.scale;
+    let to_units = |pixel: u32, offset: f32, origin: f32| (pixel as f32 + offset - origin) / scale;
     for py in rows {
         for px in columns.clone() {
             let covered = samples.iter().filter_map(|&(sx, sy)| {
-                quad.sample(to_units(px, sx, options.x), to_units(py, sy, options.y))
+                quad.sample(to_units(px, sx, origin.x), to_units(py, sy, origin.y))
             });
             if let Some((color, alpha)) = average(covered, samples.len()) {
                 canvas.blend(px, py, color, alpha);

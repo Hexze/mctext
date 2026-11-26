@@ -16,6 +16,7 @@ package-lock.json
 
 # Tools
 /tools/.cache/
+/tools/out/
 /tools/.test_output/
 
 # Example output

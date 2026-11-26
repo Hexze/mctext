@@ -15,7 +15,7 @@ Minecraft text formatting, parsing, and rendering library. Features all the exac
 - **Builder API** - Fluent interface for constructing formatted text
 - **Color Support** - All 16 named Minecraft colors plus RGB hex colors
 - **Style Handling** - Bold, italic, underlined, strikethrough, obfuscated
-- **Font Rendering** - Measure and render text with authentic Minecraft fonts
+- **Font Rendering** - Pixel-exact text rendering with Minecraft's own glyphs
 - **Legacy Support** - Parse `§` formatting codes and JSON chat components
 
 ## Font Showcase
@@ -106,42 +106,41 @@ for span in text.spans():
 
 ## Rendering
 
+Text is drawn from Minecraft's own bitmap glyphs, following the game's rules for bold,
+italic, shadows, underline, strikethrough and obfuscation.
+
 ```python
 import mctext
+from PIL import Image
 
 text = mctext.MCText().span("Hello ").color("red").then("World").color("red").bold().build()
 
-fonts = mctext.FontSystem.modern()
-options = mctext.LayoutOptions(16.0).with_shadow(True)
-result = mctext.render(fonts, text, 256, 64, options)
-
-# result.width, result.height - dimensions
-# result.data() - RGBA bytes
+font = mctext.Font.modern()
+result = font.render(text, scale=2)
+Image.frombytes("RGBA", (result.width, result.height), result.data()).save("hello.png")
 ```
+
+The image is sized to fit the text, its shadow, and any glyphs that rise above the line.
 
 ### Rendering API
 
-| Class/Function | Description |
-|----------------|-------------|
-| `FontSystem.modern()` | Load post-1.13 fonts |
-| `FontSystem.legacy()` | Load pre-1.13 fonts |
-| `FontSystem.measure(text, size)` | Measure text width in pixels |
-| `FontSystem.measure_family(text, size, family)` | Measure text with specific font family |
-| `LayoutOptions(size)` | Create layout options with font size |
-| `.with_shadow(bool)` | Enable drop shadow |
-| `.with_max_width(width)` | Enable text wrapping |
-| `.with_align(align)` | Set alignment ("left", "center", "right") |
-| `.with_line_spacing(spacing)` | Set line spacing |
-| `render(fonts, text, width, height, options)` | Render to RGBA buffer |
-| `render_family(fonts, text, family, width, height, options)` | Render with specific font family |
-
-### Font Families
-
-| Family | Description |
+| Method | Description |
 |--------|-------------|
-| `FontFamily.Minecraft` | Standard Minecraft font |
-| `FontFamily.Enchanting` | Enchanting table font |
-| `FontFamily.Illager` | Illager runes font |
+| `Font.modern(id="minecraft:default")` | Latest release's font; `minecraft:alt` is the enchanting font, `minecraft:illageralt` the illager one |
+| `Font.legacy()` | Minecraft 1.8.9's font |
+| `font.measure(text)` | `(width, height)` in text units, as the game measures them |
+| `font.render(text, ...)` | Render to an RGBA image |
+
+`render` keyword arguments:
+
+| Argument | Default | Description |
+|----------|---------|-------------|
+| `scale` | `1.0` | Output pixels per text unit (the game's GUI scale) |
+| `shadow` | `True` | Draw the drop shadow |
+| `max_width` | `None` | Wrap lines wider than this, in text units |
+| `align` | `"left"` | `"left"`, `"center"` or `"right"` |
+| `sampling` | `"nearest"` | `"nearest"` matches the game; `"area"` gives even edges at fractional scales |
+| `seed` | `0` | Picks the characters obfuscated (`§k`) text turns into; change it per frame to animate |
 
 ## License
 

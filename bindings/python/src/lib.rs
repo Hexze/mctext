@@ -300,137 +300,20 @@ fn named_colors() -> Vec<(String, char, (u8, u8, u8))> {
         .collect()
 }
 
-#[cfg(feature = "render")]
+#[cfg(feature = "font")]
 mod rendering {
     use super::*;
     use ::mctext::{
-        FontFamily as RustFontFamily, FontSystem as RustFontSystem, FontVariant, FontVersion,
-        LayoutOptions as RustLayoutOptions, SoftwareRenderer, TextRenderContext,
+        Font as RustFont, FontOptions, LayoutOptions, RenderOptions, Sampling, TextAlign, TextImage,
     };
+    use pyo3::exceptions::{PyRuntimeError, PyValueError};
 
-    #[pyclass(eq, eq_int)]
-    #[derive(Clone, Copy, PartialEq, Eq)]
-    pub enum FontFamily {
-        Minecraft,
-        Enchanting,
-        Illager,
+    #[pyclass(frozen)]
+    pub struct Font {
+        inner: RustFont,
     }
 
-    impl From<FontFamily> for RustFontFamily {
-        fn from(f: FontFamily) -> Self {
-            match f {
-                FontFamily::Minecraft => RustFontFamily::Minecraft,
-                #[cfg(feature = "special-fonts")]
-                FontFamily::Enchanting => RustFontFamily::Enchanting,
-                #[cfg(feature = "special-fonts")]
-                FontFamily::Illager => RustFontFamily::Illager,
-                #[cfg(not(feature = "special-fonts"))]
-                _ => RustFontFamily::Minecraft,
-            }
-        }
-    }
-
-    #[pyclass]
-    pub struct FontSystem {
-        inner: RustFontSystem,
-    }
-
-    #[pymethods]
-    impl FontSystem {
-        #[staticmethod]
-        fn modern() -> Self {
-            Self {
-                inner: RustFontSystem::new(FontVersion::Modern),
-            }
-        }
-
-        #[staticmethod]
-        fn legacy() -> Self {
-            Self {
-                inner: RustFontSystem::new(FontVersion::Legacy),
-            }
-        }
-
-        fn measure(&self, text: &str, size: f32) -> f32 {
-            self.inner.measure_text(text, size)
-        }
-
-        fn measure_family(&self, text: &str, size: f32, family: FontFamily) -> f32 {
-            self.inner.measure_text_family(text, size, family.into())
-        }
-
-        fn ascent_ratio(&self) -> f32 {
-            self.inner.ascent_ratio(FontVariant::Regular)
-        }
-    }
-
-    #[pyclass]
-    #[derive(Clone)]
-    pub struct LayoutOptions {
-        size: f32,
-        max_width: Option<f32>,
-        shadow: bool,
-        align: String,
-        line_spacing: f32,
-    }
-
-    #[pymethods]
-    impl LayoutOptions {
-        #[new]
-        fn new(size: f32) -> Self {
-            Self {
-                size,
-                max_width: None,
-                shadow: false,
-                align: "left".to_string(),
-                line_spacing: -1.0,
-            }
-        }
-
-        fn with_max_width(&self, width: f32) -> Self {
-            let mut opts = self.clone();
-            opts.max_width = Some(width);
-            opts
-        }
-
-        fn with_shadow(&self, shadow: bool) -> Self {
-            let mut opts = self.clone();
-            opts.shadow = shadow;
-            opts
-        }
-
-        fn with_align(&self, align: &str) -> Self {
-            let mut opts = self.clone();
-            opts.align = align.to_string();
-            opts
-        }
-
-        fn with_line_spacing(&self, spacing: f32) -> Self {
-            let mut opts = self.clone();
-            opts.line_spacing = spacing;
-            opts
-        }
-    }
-
-    impl LayoutOptions {
-        fn to_rust(&self) -> RustLayoutOptions {
-            use ::mctext::TextAlign;
-            let mut opts = RustLayoutOptions::new(self.size);
-            if let Some(w) = self.max_width {
-                opts = opts.with_max_width(w);
-            }
-            opts = opts.with_shadow(self.shadow);
-            opts = opts.with_line_spacing(self.line_spacing);
-            opts = opts.with_align(match self.align.as_str() {
-                "center" => TextAlign::Center,
-                "right" => TextAlign::Right,
-                _ => TextAlign::Left,
-            });
-            opts
-        }
-    }
-
-    #[pyclass]
+    #[pyclass(frozen)]
     pub struct RenderResult {
         #[pyo3(get)]
         width: u32,
@@ -440,106 +323,110 @@ mod rendering {
     }
 
     #[pymethods]
+    impl Font {
+        #[cfg(feature = "modern")]
+        #[staticmethod]
+        #[pyo3(signature = (id = "minecraft:default", uniform = false, japanese_variants = false))]
+        fn modern(id: &str, uniform: bool, japanese_variants: bool) -> PyResult<Self> {
+            let options = FontOptions {
+                uniform,
+                japanese_variants,
+            };
+            load(RustFont::modern(id, options))
+        }
+
+        #[cfg(feature = "legacy")]
+        #[staticmethod]
+        fn legacy() -> PyResult<Self> {
+            load(RustFont::legacy())
+        }
+
+        /// Width and height in text units, as the game measures them.
+        fn measure(&self, text: &MCText) -> (f32, f32) {
+            self.inner.measure(&text.inner)
+        }
+
+        #[pyo3(signature = (
+            text,
+            scale = 1.0,
+            shadow = true,
+            max_width = None,
+            align = "left",
+            sampling = "nearest",
+            seed = 0,
+        ))]
+        #[allow(clippy::too_many_arguments)]
+        fn render(
+            &self,
+            text: &MCText,
+            scale: f32,
+            shadow: bool,
+            max_width: Option<f32>,
+            align: &str,
+            sampling: &str,
+            seed: u64,
+        ) -> PyResult<RenderResult> {
+            let layout_options = LayoutOptions {
+                max_width,
+                align: parse_align(align)?,
+                obfuscation_seed: seed,
+                ..LayoutOptions::default()
+            };
+            let render_options = RenderOptions {
+                scale,
+                shadow,
+                sampling: parse_sampling(sampling)?,
+            };
+            let layout = self.inner.layout(&text.inner, &layout_options);
+            Ok(self.inner.render_image(&layout, &render_options).into())
+        }
+    }
+
+    #[pymethods]
     impl RenderResult {
+        /// RGBA pixels, row by row from the top left.
         fn data(&self) -> &[u8] {
             &self.data
         }
+    }
 
-        fn to_bytes(&self) -> Vec<u8> {
-            self.data.clone()
+    impl From<TextImage> for RenderResult {
+        fn from(image: TextImage) -> Self {
+            Self {
+                width: image.width,
+                height: image.height,
+                data: image.pixels,
+            }
         }
     }
 
-    #[pyfunction]
-    pub fn render(
-        font_system: &FontSystem,
-        text: &MCText,
-        width: u32,
-        height: u32,
-        options: &LayoutOptions,
-    ) -> RenderResult {
-        let (w, h) = (width as usize, height as usize);
-        let mut buffer = vec![0u8; w * h * 4];
+    fn load(font: Result<RustFont, ::mctext::AssetError>) -> PyResult<Font> {
+        font.map(|inner| Font { inner })
+            .map_err(|e| PyRuntimeError::new_err(e.to_string()))
+    }
 
-        {
-            let mut renderer = SoftwareRenderer::new(&font_system.inner, &mut buffer, w, h);
-            let ctx = TextRenderContext::new(&font_system.inner);
-            let _ = ctx.render(&mut renderer, &text.inner, 0.0, 0.0, &options.to_rust());
-        }
-
-        RenderResult {
-            width,
-            height,
-            data: buffer,
+    fn parse_align(align: &str) -> PyResult<TextAlign> {
+        match align {
+            "left" => Ok(TextAlign::Left),
+            "center" => Ok(TextAlign::Center),
+            "right" => Ok(TextAlign::Right),
+            other => Err(PyValueError::new_err(format!("unknown align: {other:?}"))),
         }
     }
 
-    #[pyfunction]
-    pub fn render_family(
-        font_system: &FontSystem,
-        text: &str,
-        width: u32,
-        height: u32,
-        size: f32,
-        family: FontFamily,
-    ) -> RenderResult {
-        let (w, h) = (width as usize, height as usize);
-        let mut buffer = vec![0u8; w * h * 4];
-        let rust_family: RustFontFamily = family.into();
-        let font = font_system.inner.font_for_family(rust_family);
-        let ascent = font
-            .horizontal_line_metrics(size)
-            .map(|m| m.ascent)
-            .unwrap_or(size * 0.8);
-
-        let mut x = 0.0f32;
-        for ch in text.chars() {
-            if ch.is_control() {
-                continue;
-            }
-
-            let (metrics, bitmap) = font.rasterize(ch, size);
-            let gx = (x + metrics.xmin as f32) as i32;
-            let gy = (ascent - metrics.ymin as f32 - metrics.height as f32) as i32;
-
-            for row in 0..metrics.height {
-                for col in 0..metrics.width {
-                    let px = gx + col as i32;
-                    let py = gy + row as i32;
-                    if px >= 0 && px < w as i32 && py >= 0 && py < h as i32 {
-                        let src = bitmap[row * metrics.width + col];
-                        if src > 0 {
-                            let idx = ((py as usize) * w + (px as usize)) * 4;
-                            buffer[idx] = 255;
-                            buffer[idx + 1] = 255;
-                            buffer[idx + 2] = 255;
-                            buffer[idx + 3] = src;
-                        }
-                    }
-                }
-            }
-
-            x += if ch == ' ' {
-                size * 0.4
-            } else {
-                metrics.advance_width
-            };
-        }
-
-        RenderResult {
-            width,
-            height,
-            data: buffer,
+    fn parse_sampling(sampling: &str) -> PyResult<Sampling> {
+        match sampling {
+            "nearest" => Ok(Sampling::Nearest),
+            "area" => Ok(Sampling::Area),
+            other => Err(PyValueError::new_err(format!(
+                "unknown sampling: {other:?}"
+            ))),
         }
     }
 
     pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
-        m.add_class::<FontFamily>()?;
-        m.add_class::<FontSystem>()?;
-        m.add_class::<LayoutOptions>()?;
+        m.add_class::<Font>()?;
         m.add_class::<RenderResult>()?;
-        m.add_function(wrap_pyfunction!(render, m)?)?;
-        m.add_function(wrap_pyfunction!(render_family, m)?)?;
         Ok(())
     }
 }
@@ -555,7 +442,7 @@ fn mctext(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(count_visible_chars, m)?)?;
     m.add_function(wrap_pyfunction!(named_colors, m)?)?;
 
-    #[cfg(feature = "render")]
+    #[cfg(feature = "font")]
     rendering::register(m)?;
 
     Ok(())

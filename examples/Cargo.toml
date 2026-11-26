@@ -15,5 +15,5 @@ name = "example2"
 path = "example2.rs"
 
 [dependencies]
-mctext = { path = "../crates/mctext", features = ["render"] }
+mctext = { path = "../crates/mctext" }
 image = "0.25"

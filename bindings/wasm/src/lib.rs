@@ -240,137 +240,16 @@ pub fn named_colors() -> JsValue {
     serde_wasm_bindgen::to_value(&colors).unwrap_or(JsValue::NULL)
 }
 
-#[cfg(feature = "render")]
-mod render {
+#[cfg(feature = "font")]
+mod rendering {
     use super::*;
     use mctext::{
-        FontFamily as RustFontFamily, FontSystem as RustFontSystem, FontVersion,
-        LayoutOptions as RustLayoutOptions,
+        Font as RustFont, FontOptions, LayoutOptions, RenderOptions, Sampling, TextAlign,
     };
 
     #[wasm_bindgen]
-    #[derive(Clone, Copy)]
-    pub enum FontFamily {
-        Minecraft = 0,
-        Enchanting = 1,
-        Illager = 2,
-    }
-
-    impl From<FontFamily> for RustFontFamily {
-        fn from(f: FontFamily) -> Self {
-            match f {
-                FontFamily::Minecraft => RustFontFamily::Minecraft,
-                #[cfg(feature = "special-fonts")]
-                FontFamily::Enchanting => RustFontFamily::Enchanting,
-                #[cfg(feature = "special-fonts")]
-                FontFamily::Illager => RustFontFamily::Illager,
-                #[cfg(not(feature = "special-fonts"))]
-                _ => RustFontFamily::Minecraft,
-            }
-        }
-    }
-
-    #[wasm_bindgen]
-    pub struct FontSystem {
-        inner: RustFontSystem,
-    }
-
-    #[wasm_bindgen]
-    impl FontSystem {
-        pub fn modern() -> Self {
-            Self {
-                inner: RustFontSystem::new(FontVersion::Modern),
-            }
-        }
-
-        pub fn legacy() -> Self {
-            Self {
-                inner: RustFontSystem::new(FontVersion::Legacy),
-            }
-        }
-
-        pub fn measure(&self, text: &str, size: f32) -> f32 {
-            self.inner.measure_text(text, size)
-        }
-
-        #[wasm_bindgen(js_name = measureFamily)]
-        pub fn measure_family(&self, text: &str, size: f32, family: FontFamily) -> f32 {
-            self.inner.measure_text_family(text, size, family.into())
-        }
-
-        #[wasm_bindgen(js_name = ascentRatio)]
-        pub fn ascent_ratio(&self) -> f32 {
-            use mctext::FontVariant;
-            self.inner.ascent_ratio(FontVariant::Regular)
-        }
-    }
-
-    #[wasm_bindgen]
-    #[derive(Clone)]
-    pub struct LayoutOptions {
-        size: f32,
-        max_width: Option<f32>,
-        shadow: bool,
-        align: String,
-        line_spacing: f32,
-    }
-
-    #[wasm_bindgen]
-    impl LayoutOptions {
-        #[wasm_bindgen(constructor)]
-        pub fn new(size: f32) -> Self {
-            Self {
-                size,
-                max_width: None,
-                shadow: false,
-                align: "left".to_string(),
-                line_spacing: -1.0,
-            }
-        }
-
-        #[wasm_bindgen(js_name = withMaxWidth)]
-        pub fn with_max_width(&self, width: f32) -> Self {
-            let mut opts = self.clone();
-            opts.max_width = Some(width);
-            opts
-        }
-
-        #[wasm_bindgen(js_name = withShadow)]
-        pub fn with_shadow(&self, shadow: bool) -> Self {
-            let mut opts = self.clone();
-            opts.shadow = shadow;
-            opts
-        }
-
-        #[wasm_bindgen(js_name = withAlign)]
-        pub fn with_align(&self, align: &str) -> Self {
-            let mut opts = self.clone();
-            opts.align = align.to_string();
-            opts
-        }
-
-        #[wasm_bindgen(js_name = withLineSpacing)]
-        pub fn with_line_spacing(&self, spacing: f32) -> Self {
-            let mut opts = self.clone();
-            opts.line_spacing = spacing;
-            opts
-        }
-
-        fn to_rust(&self) -> RustLayoutOptions {
-            use mctext::TextAlign;
-            let mut opts = RustLayoutOptions::new(self.size);
-            if let Some(w) = self.max_width {
-                opts = opts.with_max_width(w);
-            }
-            opts = opts.with_shadow(self.shadow);
-            opts = opts.with_line_spacing(self.line_spacing);
-            opts = opts.with_align(match self.align.as_str() {
-                "center" => TextAlign::Center,
-                "right" => TextAlign::Right,
-                _ => TextAlign::Left,
-            });
-            opts
-        }
+    pub struct Font {
+        inner: RustFont,
     }
 
     #[wasm_bindgen]
@@ -378,6 +257,105 @@ mod render {
         width: u32,
         height: u32,
         data: Vec<u8>,
+    }
+
+    #[derive(Deserialize, Default)]
+    #[serde(rename_all = "camelCase", default)]
+    struct ModernFontOptions {
+        id: Option<String>,
+        uniform: bool,
+        japanese_variants: bool,
+    }
+
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase", default)]
+    struct JsRenderOptions {
+        scale: f32,
+        shadow: bool,
+        max_width: Option<f32>,
+        align: JsAlign,
+        sampling: JsSampling,
+        seed: u32,
+    }
+
+    #[derive(Deserialize, Default, Clone, Copy)]
+    #[serde(rename_all = "lowercase")]
+    enum JsAlign {
+        #[default]
+        Left,
+        Center,
+        Right,
+    }
+
+    #[derive(Deserialize, Default, Clone, Copy)]
+    #[serde(rename_all = "lowercase")]
+    enum JsSampling {
+        #[default]
+        Nearest,
+        Area,
+    }
+
+    impl Default for JsRenderOptions {
+        fn default() -> Self {
+            Self {
+                scale: 1.0,
+                shadow: true,
+                max_width: None,
+                align: JsAlign::default(),
+                sampling: JsSampling::default(),
+                seed: 0,
+            }
+        }
+    }
+
+    #[wasm_bindgen]
+    impl Font {
+        /// Options: `{ id?: string, uniform?: boolean, japaneseVariants?: boolean }`.
+        #[cfg(feature = "modern")]
+        pub fn modern(options: JsValue) -> Result<Font, JsError> {
+            let options: ModernFontOptions = from_optional(options)?;
+            let font_options = FontOptions {
+                uniform: options.uniform,
+                japanese_variants: options.japanese_variants,
+            };
+            let id = options.id.as_deref().unwrap_or(mctext::font::DEFAULT_FONT);
+            load(RustFont::modern(id, font_options))
+        }
+
+        #[cfg(feature = "legacy")]
+        pub fn legacy() -> Result<Font, JsError> {
+            load(RustFont::legacy())
+        }
+
+        /// `[width, height]` in text units, as the game measures them.
+        pub fn measure(&self, text: &MCText) -> Vec<f32> {
+            let (width, height) = self.inner.measure(&text.inner);
+            vec![width, height]
+        }
+
+        /// Options: `{ scale?, shadow?, maxWidth?, align?: "left" | "center" | "right",
+        /// sampling?: "nearest" | "area", seed? }`.
+        pub fn render(&self, text: &MCText, options: JsValue) -> Result<RenderResult, JsError> {
+            let options: JsRenderOptions = from_optional(options)?;
+            let layout_options = LayoutOptions {
+                max_width: options.max_width,
+                align: options.align.into(),
+                obfuscation_seed: options.seed.into(),
+                ..LayoutOptions::default()
+            };
+            let render_options = RenderOptions {
+                scale: options.scale,
+                shadow: options.shadow,
+                sampling: options.sampling.into(),
+            };
+            let layout = self.inner.layout(&text.inner, &layout_options);
+            let image = self.inner.render_image(&layout, &render_options);
+            Ok(RenderResult {
+                width: image.width,
+                height: image.height,
+                data: image.pixels,
+            })
+        }
     }
 
     #[wasm_bindgen]
@@ -390,96 +368,43 @@ mod render {
             self.height
         }
 
+        /// RGBA pixels, row by row from the top left.
         pub fn data(&self) -> Vec<u8> {
             self.data.clone()
         }
     }
 
-    #[wasm_bindgen]
-    pub fn render(
-        font_system: &FontSystem,
-        text: &MCText,
-        width: u32,
-        height: u32,
-        options: &LayoutOptions,
-    ) -> RenderResult {
-        use mctext::{SoftwareRenderer, TextRenderContext};
-
-        let (w, h) = (width as usize, height as usize);
-        let mut buffer = vec![0u8; w * h * 4];
-
-        {
-            let mut renderer = SoftwareRenderer::new(&font_system.inner, &mut buffer, w, h);
-            let ctx = TextRenderContext::new(&font_system.inner);
-            let _ = ctx.render(&mut renderer, &text.inner, 0.0, 0.0, &options.to_rust());
-        }
-
-        RenderResult {
-            width,
-            height,
-            data: buffer,
+    impl From<JsAlign> for TextAlign {
+        fn from(align: JsAlign) -> Self {
+            match align {
+                JsAlign::Left => TextAlign::Left,
+                JsAlign::Center => TextAlign::Center,
+                JsAlign::Right => TextAlign::Right,
+            }
         }
     }
 
-    #[wasm_bindgen(js_name = renderFamily)]
-    pub fn render_family(
-        font_system: &FontSystem,
-        text: &str,
-        width: u32,
-        height: u32,
-        size: f32,
-        family: FontFamily,
-    ) -> RenderResult {
-        let (w, h) = (width as usize, height as usize);
-        let mut buffer = vec![0u8; w * h * 4];
-        let rust_family: RustFontFamily = family.into();
-        let font = font_system.inner.font_for_family(rust_family);
-        let ascent = font
-            .horizontal_line_metrics(size)
-            .map(|m| m.ascent)
-            .unwrap_or(size * 0.8);
-
-        let mut x = 0.0f32;
-        for ch in text.chars() {
-            if ch.is_control() {
-                continue;
+    impl From<JsSampling> for Sampling {
+        fn from(sampling: JsSampling) -> Self {
+            match sampling {
+                JsSampling::Nearest => Sampling::Nearest,
+                JsSampling::Area => Sampling::Area,
             }
-
-            let (metrics, bitmap) = font.rasterize(ch, size);
-            let gx = (x + metrics.xmin as f32) as i32;
-            let gy = (ascent - metrics.ymin as f32 - metrics.height as f32) as i32;
-
-            for row in 0..metrics.height {
-                for col in 0..metrics.width {
-                    let px = gx + col as i32;
-                    let py = gy + row as i32;
-                    if px >= 0 && px < w as i32 && py >= 0 && py < h as i32 {
-                        let src = bitmap[row * metrics.width + col];
-                        if src > 0 {
-                            let idx = ((py as usize) * w + (px as usize)) * 4;
-                            buffer[idx] = 255;
-                            buffer[idx + 1] = 255;
-                            buffer[idx + 2] = 255;
-                            buffer[idx + 3] = src;
-                        }
-                    }
-                }
-            }
-
-            x += if ch == ' ' {
-                size * 0.4
-            } else {
-                metrics.advance_width
-            };
         }
+    }
 
-        RenderResult {
-            width,
-            height,
-            data: buffer,
+    fn from_optional<T: for<'de> Deserialize<'de> + Default>(value: JsValue) -> Result<T, JsError> {
+        if value.is_undefined() || value.is_null() {
+            return Ok(T::default());
         }
+        serde_wasm_bindgen::from_value(value).map_err(|e| JsError::new(&e.to_string()))
+    }
+
+    fn load(font: Result<RustFont, mctext::AssetError>) -> Result<Font, JsError> {
+        font.map(|inner| Font { inner })
+            .map_err(|e| JsError::new(&e.to_string()))
     }
 }
 
-#[cfg(feature = "render")]
-pub use render::*;
+#[cfg(feature = "font")]
+pub use rendering::*;

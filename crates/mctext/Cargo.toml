@@ -11,16 +11,10 @@ documentation = "https://docs.rs/mctext"
 readme = "README.md"
 keywords = ["minecraft", "chat", "formatting", "font", "text"]
 categories = ["game-development", "text-processing", "rendering"]
-exclude = ["font-analysis/", "scripts/", "assets/*/"]
 
 [features]
-default = ["modern-fonts"]
+default = ["modern"]
 serde = ["dep:serde"]
-render = ["dep:fontdue"]
-modern-fonts = ["render"]
-legacy-fonts = ["render"]
-special-fonts = ["render"]
-all-fonts = ["modern-fonts", "legacy-fonts", "special-fonts"]
 font = ["dep:zip", "dep:png"]
 modern = ["font"]
 legacy = ["font"]
@@ -28,10 +22,5 @@ legacy = ["font"]
 [dependencies]
 serde = { workspace = true, optional = true }
 serde_json.workspace = true
-fontdue = { workspace = true, optional = true }
 zip = { version = "2", default-features = false, features = ["deflate"], optional = true }
 png = { version = "0.17", optional = true }
-
-[build-dependencies]
-ureq = "2"
-zip = { version = "2", default-features = false, features = ["deflate"] }

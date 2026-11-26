@@ -21,21 +21,20 @@ fn layout(font: &Font, text: &str) -> TextLayout {
     font.layout(&MCText::parse(text), &LayoutOptions::default())
 }
 
-fn render(font: &Font, text: &str, options: RenderOptions) -> Vec<u8> {
+fn render(font: &Font, text: &str, (x, y, options): (f32, f32, RenderOptions)) -> Vec<u8> {
     let mut pixels = vec![0; (CANVAS_SIZE * CANVAS_SIZE * 4) as usize];
     let mut canvas = Canvas::new(&mut pixels, CANVAS_SIZE, CANVAS_SIZE);
-    font.render(&layout(font, text), &mut canvas, &options);
+    font.render(&layout(font, text), &mut canvas, x, y, &options);
     pixels
 }
 
-fn at(x: f32, y: f32, scale: f32, shadow: bool) -> RenderOptions {
-    RenderOptions {
-        x,
-        y,
+fn at(x: f32, y: f32, scale: f32, shadow: bool) -> (f32, f32, RenderOptions) {
+    let options = RenderOptions {
         scale,
         shadow,
         sampling: Sampling::Nearest,
-    }
+    };
+    (x, y, options)
 }
 
 fn pixel(pixels: &[u8], x: u32, y: u32) -> [u8; 4] {
@@ -188,11 +187,12 @@ fn italic_shifts_the_top_right_and_the_bottom_left() {
 fn area_sampling_softens_fractional_scales_and_nearest_does_not() {
     let font = modern();
     let alphas = |sampling| {
+        let (x, y, options) = at(0.0, 0.0, 1.5, false);
         let options = RenderOptions {
             sampling,
-            ..at(0.0, 0.0, 1.5, false)
+            ..options
         };
-        render(&font, "A", options)
+        render(&font, "A", (x, y, options))
             .chunks(4)
             .map(|p| p[3])
             .collect::<Vec<_>>()
@@ -238,4 +238,19 @@ fn bounds_cover_tall_glyphs_and_shadows() {
     let bounds = font.bounds(&laid_out, true).unwrap();
     assert_eq!((bounds.top, bounds.bottom), (-3.0, 10.0));
     assert!(font.bounds(&layout(&font, " "), true).is_none());
+}
+
+#[test]
+fn rendered_images_fit_shadows_and_tall_glyphs() {
+    let font = modern();
+    let options = RenderOptions {
+        scale: 2.0,
+        ..RenderOptions::default()
+    };
+    let image = font.render_image(&layout(&font, "É "), &options);
+    assert_eq!((image.width, image.height), (2 * (6 + 4), 2 * (3 + 9 + 1)));
+    assert_eq!(
+        image.pixels.len(),
+        (image.width * image.height * 4) as usize
+    );
 }

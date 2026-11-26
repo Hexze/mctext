@@ -15,7 +15,7 @@ Minecraft text formatting, parsing, and rendering library. Features all the exac
 - **Builder API** - Fluent interface for constructing formatted text
 - **Color Support** - All 16 named Minecraft colors plus RGB hex colors
 - **Style Handling** - Bold, italic, underlined, strikethrough, obfuscated
-- **Font Rendering** - Measure and render text with authentic Minecraft fonts
+- **Font Rendering** - Pixel-exact text rendering with Minecraft's own glyphs
 - **Legacy Support** - Parse `§` formatting codes and JSON chat components
 
 ## Font Showcase
@@ -38,8 +38,11 @@ Looking for just the TTF files? Download them from the [releases page](https://g
 [dependencies]
 mctext = "1.0"
 
-# With legacy fonts:
-mctext = { version = "1.0", features = ["legacy-fonts"] }
+# With the 1.8.9 font as well:
+mctext = { version = "1.0", features = ["legacy"] }
+
+# Parsing and formatting only, no bundled fonts:
+mctext = { version = "1.0", default-features = false }
 ```
 
 ```rust

@@ -34,7 +34,7 @@ import pygame
 
 SCRIPT_DIR = Path(__file__).parent
 PROJECT_DIR = SCRIPT_DIR.parent
-ASSETS_DIR = PROJECT_DIR / "crates" / "mctext" / "assets"
+OUTPUT_DIR = SCRIPT_DIR / "out"
 CACHE_DIR = SCRIPT_DIR / ".cache"
 
 LEGACY_VERSION = "1.8.9"
@@ -234,7 +234,7 @@ class FontBuilder:
 
 def generate_modern_fonts(version: str, aglfn: dict):
     jar_path = download_jar(version)
-    output = ASSETS_DIR / "modern"
+    output = OUTPUT_DIR / "modern"
     output.mkdir(parents=True, exist_ok=True)
 
     with zipfile.ZipFile(jar_path) as jar:
@@ -333,7 +333,7 @@ def process_modern_font(
 
 def generate_legacy_fonts(aglfn: dict):
     jar_path = download_jar(LEGACY_VERSION)
-    output = ASSETS_DIR / "legacy"
+    output = OUTPUT_DIR / "legacy"
     output.mkdir(parents=True, exist_ok=True)
 
     print("  Converting minecraft...")

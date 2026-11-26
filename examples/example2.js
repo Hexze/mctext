@@ -1,8 +1,8 @@
 const { writeFileSync } = require("fs");
 const { createCanvas } = require("canvas");
-const { MCText, FontSystem, LayoutOptions, render } = require("@hexze/mctext");
+const { MCText, Font } = require("@hexze/mctext");
 
-const fonts = FontSystem.modern();
+const font = Font.modern();
 
 const legacy = MCText.parse("§cr§6a§ei§an§bb§9o§dw §ftext");
 
@@ -22,20 +22,17 @@ const wrapped = new MCText()
   .color("gold")
   .build();
 
-const [width, height] = [300, 120];
-const options = new LayoutOptions(24.0).withMaxWidth(300.0).withShadow(true);
-
-const canvas = createCanvas(width, height);
+const canvas = createCanvas(300, 120);
 const ctx = canvas.getContext("2d");
 ctx.fillStyle = "rgb(24, 24, 24)";
-ctx.fillRect(0, 0, width, height);
+ctx.fillRect(0, 0, canvas.width, canvas.height);
 
 for (const [text, y] of [
-  [legacy, 6],
+  [legacy, 8],
   [bold, 36],
-  [wrapped, 66],
+  [wrapped, 64],
 ]) {
-  const result = render(fonts, text, width, height, options);
+  const result = font.render(text, { scale: 2, maxWidth: 130 });
   const tmp = createCanvas(result.width(), result.height());
   const tmpCtx = tmp.getContext("2d");
   const imageData = tmpCtx.createImageData(result.width(), result.height());

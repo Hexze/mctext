@@ -15,7 +15,7 @@ Minecraft text formatting, parsing, and rendering library. Features all the exac
 - **Builder API** - Fluent interface for constructing formatted text
 - **Color Support** - All 16 named Minecraft colors plus RGB hex colors
 - **Style Handling** - Bold, italic, underlined, strikethrough, obfuscated
-- **Font Rendering** - Measure and render text with authentic Minecraft fonts
+- **Font Rendering** - Pixel-exact text rendering with Minecraft's own glyphs
 - **Legacy Support** - Parse `§` formatting codes and JSON chat components
 
 ## Font Showcase
@@ -189,33 +189,31 @@ Either a named Minecraft color or RGB values.
 
 ## Rendering
 
-Render formatted Minecraft text to RGBA pixel data.
+Text is drawn from Minecraft's own bitmap glyphs, bundled with the library, following the
+game's rules for bold, italic, shadows, underline, strikethrough and obfuscation. Two font
+versions are available: modern (the latest release) and legacy (1.8.9).
+
+Sizes are in text units, where one unit is one pixel of the game's font at GUI scale 1. A
+render `scale` sets how many output pixels each unit covers.
 
 ### Rust
 
 ```rust
-use mctext::{
-    FontSystem, FontVersion, LayoutOptions, MCText, NamedColor,
-    SoftwareRenderer, TextRenderContext,
-};
+use mctext::{Font, FontOptions, LayoutOptions, MCText, NamedColor, RenderOptions};
 
 let text = MCText::new()
     .span("Hello ").color(NamedColor::Red)
     .then("World").color(NamedColor::Red).bold()
     .build();
 
-let fonts = FontSystem::new(FontVersion::Modern);
-let (width, height) = (256, 64);
-let mut buffer = vec![0u8; width * height * 4];
-
-{
-    let mut renderer = SoftwareRenderer::new(&fonts, &mut buffer, width, height);
-    let ctx = TextRenderContext::new(&fonts);
-    ctx.render(&mut renderer, &text, 0.0, 0.0, &LayoutOptions::new(16.0).with_shadow(true))
-        .unwrap();
-}
-// buffer contains RGBA pixel data
+let font = Font::modern(mctext::font::DEFAULT_FONT, FontOptions::default())?;
+let layout = font.layout(&text, &LayoutOptions::default());
+let image = font.render_image(&layout, &RenderOptions { scale: 2.0, ..Default::default() });
+// image.pixels holds RGBA data, image.width × image.height
 ```
+
+To draw into an existing image, wrap its RGBA buffer in a `Canvas` and call
+`font.render(&layout, &mut canvas, x, y, &options)`.
 
 ### Python
 
@@ -224,49 +222,53 @@ import mctext
 
 text = mctext.MCText().span("Hello ").color("red").then("World").color("red").bold().build()
 
-fonts = mctext.FontSystem.modern()
-options = mctext.LayoutOptions(16.0, None, True)
-result = mctext.render(fonts, text, 256, 64, options)
-
+font = mctext.Font.modern()
+result = font.render(text, scale=2)
 # result.data() returns RGBA bytes, result.width/height for dimensions
 ```
 
 ### JavaScript
 
 ```javascript
-const { MCText, FontSystem, LayoutOptions, render } = require('@hexze/mctext');
+const { MCText, Font } = require('@hexze/mctext');
 
 let text = new MCText().span("Hello ").color("red").then("World").color("red").bold().build();
 
-let fonts = FontSystem.modern();
-let options = new LayoutOptions(16.0).withShadow(true);
-let result = render(fonts, text, 256, 64, options);
-
-// result.data() returns Uint8Array of RGBA pixels
+let font = Font.modern();
+let result = font.render(text, { scale: 2 });
+// result.data() returns a Uint8Array of RGBA pixels
 ```
 
 ### Rendering API
 
-| Class/Function | Description |
-|----------------|-------------|
-| `FontSystem.modern()` | Load post-1.13 fonts |
-| `FontSystem.legacy()` | Load pre-1.13 fonts |
-| `FontSystem.measure(text, size)` | Measure text width in pixels |
-| `LayoutOptions(size)` | Create layout options with font size |
-| `LayoutOptions.withShadow(bool)` | Enable drop shadow |
-| `LayoutOptions.withMaxWidth(width)` | Enable text wrapping |
-| `render(fonts, text, width, height, options)` | Render to RGBA buffer |
+| Method | Description |
+|--------|-------------|
+| `Font.modern(id?)` | Latest release's font; `id` picks `minecraft:alt` (enchanting) or `minecraft:illageralt` |
+| `Font.legacy()` | Minecraft 1.8.9's font |
+| `font.measure(text)` | Width and height in text units, as the game measures them |
+| `font.render(text, options)` | Render to an RGBA image sized to fit, shadows included |
+
+Render options: `scale` (default 1), `shadow` (default on), `maxWidth` to wrap lines,
+`align` (`left`, `center`, `right`), `sampling` (`nearest` matches the game; `area` gives
+even edges at fractional scales) and `seed`, which picks the characters obfuscated text
+turns into.
 
 ## Cargo Features
 
 | Feature | Description |
 |---------|-------------|
-| `modern-fonts` | Post-1.13 Minecraft fonts (default) |
-| `legacy-fonts` | Pre-1.13 Minecraft fonts |
-| `special-fonts` | Enchanting and Illager fonts |
-| `all-fonts` | All font variants |
-| `render` | Font rendering support |
+| `modern` | Latest release's fonts, about 1.8 MB (default) |
+| `legacy` | Minecraft 1.8.9's font, about 0.9 MB |
 | `serde` | Serialization support |
+
+Without `modern` or `legacy`, the crate parses and formats text only.
+
+## Game Assets
+
+The bundled fonts are Minecraft's own glyph textures, extracted by
+`tools/extract_assets.py`, and GNU Unifont, licensed under the SIL Open Font License 1.1
+and the GPL with the font embedding exception. Minecraft's assets belong to Mojang; they are
+not covered by this project's license.
 
 ## License
 

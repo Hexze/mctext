@@ -271,8 +271,6 @@ pub fn shadow_color(r: u8, g: u8, b: u8) -> (u8, u8, u8) {
     (r / 4, g / 4, b / 4)
 }
 
-pub const SHADOW_OFFSET: i32 = 1;
-
 #[cfg(test)]
 mod tests {
     use super::*;

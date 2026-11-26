@@ -1,9 +1,10 @@
-use mctext::{
-    FontSystem, FontVersion, LayoutOptions, MCText, NamedColor, SoftwareRenderer, TextRenderContext,
-};
+use mctext::{Canvas, Font, LayoutOptions, MCText, NamedColor, RenderOptions};
+
+const BACKGROUND: [u8; 4] = [24, 24, 24, 255];
+const SCALE: f32 = 2.0;
 
 fn main() {
-    let fonts = FontSystem::new(FontVersion::Modern);
+    let font = Font::modern(mctext::font::DEFAULT_FONT, Default::default()).unwrap();
 
     let legacy = MCText::parse("§cr§6a§ei§an§bb§9o§dw §ftext");
 
@@ -23,31 +24,22 @@ fn main() {
         .color(NamedColor::Gold)
         .build();
 
-    let options = LayoutOptions::new(24.0)
-        .with_shadow(true)
-        .with_max_width(300.0);
     let (width, height) = (300, 120);
+    let mut pixels = BACKGROUND.repeat(width as usize * height as usize);
+    let mut canvas = Canvas::new(&mut pixels, width, height);
 
-    let mut buffer = vec![0u8; width * height * 4];
-    for pixel in buffer.chunks_exact_mut(4) {
-        pixel[0] = 24;
-        pixel[1] = 24;
-        pixel[2] = 24;
-        pixel[3] = 255;
+    let layout_options = LayoutOptions {
+        max_width: Some(130.0),
+        ..LayoutOptions::default()
+    };
+    let render_options = RenderOptions {
+        scale: SCALE,
+        ..RenderOptions::default()
+    };
+    for (text, y) in [(&legacy, 8.0), (&bold, 36.0), (&wrapped, 64.0)] {
+        let layout = font.layout(text, &layout_options);
+        font.render(&layout, &mut canvas, 10.0, y, &render_options);
     }
 
-    let mut renderer = SoftwareRenderer::new(&fonts, &mut buffer, width, height);
-    let ctx = TextRenderContext::new(&fonts);
-    let _ = ctx.render(&mut renderer, &legacy, 10.0, 6.0, &options);
-    let _ = ctx.render(&mut renderer, &bold, 10.0, 36.0, &options);
-    let _ = ctx.render(&mut renderer, &wrapped, 10.0, 66.0, &options);
-
-    image::save_buffer(
-        "rust_output2.png",
-        &buffer,
-        width as u32,
-        height as u32,
-        image::ColorType::Rgba8,
-    )
-    .unwrap();
+    image::save_buffer("rust_output2.png", &pixels, width, height, image::ColorType::Rgba8).unwrap();
 }

@@ -1,4 +1,4 @@
-from typing import List, Optional, Tuple
+from typing import List, Literal, Optional, Tuple
 
 class Style:
     bold: bool
@@ -55,45 +55,28 @@ def strip_codes(text: str) -> str: ...
 def count_visible_chars(text: str) -> int: ...
 def named_colors() -> List[Tuple[str, str, Tuple[int, int, int]]]: ...
 
-class FontFamily:
-    Minecraft: FontFamily
-    Enchanting: FontFamily
-    Illager: FontFamily
-
-class FontSystem:
+class Font:
     @staticmethod
-    def modern() -> FontSystem: ...
+    def modern(
+        id: str = "minecraft:default",
+        uniform: bool = False,
+        japanese_variants: bool = False,
+    ) -> Font: ...
     @staticmethod
-    def legacy() -> FontSystem: ...
-    def measure(self, text: str, size: float) -> float: ...
-    def measure_family(self, text: str, size: float, family: FontFamily) -> float: ...
-    def ascent_ratio(self) -> float: ...
-
-class LayoutOptions:
-    def __init__(self, size: float) -> None: ...
-    def with_max_width(self, width: float) -> LayoutOptions: ...
-    def with_shadow(self, shadow: bool) -> LayoutOptions: ...
-    def with_align(self, align: str) -> LayoutOptions: ...
-    def with_line_spacing(self, spacing: float) -> LayoutOptions: ...
+    def legacy() -> Font: ...
+    def measure(self, text: MCText) -> Tuple[float, float]: ...
+    def render(
+        self,
+        text: MCText,
+        scale: float = 1.0,
+        shadow: bool = True,
+        max_width: Optional[float] = None,
+        align: Literal["left", "center", "right"] = "left",
+        sampling: Literal["nearest", "area"] = "nearest",
+        seed: int = 0,
+    ) -> RenderResult: ...
 
 class RenderResult:
     width: int
     height: int
     def data(self) -> bytes: ...
-    def to_bytes(self) -> bytes: ...
-
-def render(
-    font_system: FontSystem,
-    text: MCText,
-    width: int,
-    height: int,
-    options: LayoutOptions,
-) -> RenderResult: ...
-def render_family(
-    font_system: FontSystem,
-    text: str,
-    family: FontFamily,
-    width: int,
-    height: int,
-    options: LayoutOptions,
-) -> RenderResult: ...

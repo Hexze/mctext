@@ -12,7 +12,7 @@ use std::sync::OnceLock;
 
 pub use glyph::{Glyph, GlyphImage};
 pub use layout::{LINE_HEIGHT, LayoutOptions, PlacedEffect, PlacedGlyph, TextAlign, TextLayout};
-pub use render::{Bounds, Canvas, RenderOptions, Sampling};
+pub use render::{Bounds, Canvas, RenderOptions, Sampling, TextImage};
 
 #[cfg(feature = "legacy")]
 use legacy::LegacyFont;

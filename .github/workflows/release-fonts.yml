@@ -16,28 +16,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Generate fonts
+        run: |
+          pip install -r tools/requirements.txt
+          python tools/generate_fonts.py
+
       - name: Create font archives
         run: |
-          cd crates/mctext/assets
-
-          # Modern fonts (TTF + WOFF2)
-          mkdir -p modern-pack
-          cp modern/minecraft*.ttf modern/minecraft*.woff2 modern-pack/
-          zip -j minecraft-fonts-modern.zip modern-pack/*
-          mv minecraft-fonts-modern.zip ../../../
-
-          # Legacy fonts (TTF + WOFF2)
-          mkdir -p legacy-pack
-          cp legacy/*.ttf legacy/*.woff2 legacy-pack/
-          zip -j minecraft-fonts-legacy.zip legacy-pack/*
-          mv minecraft-fonts-legacy.zip ../../../
-
-          # Special fonts (TTF + WOFF2)
-          mkdir -p special-pack
-          cp modern/enchanting*.ttf modern/enchanting*.woff2 special-pack/
-          cp modern/illager*.ttf modern/illager*.woff2 special-pack/
-          zip -j minecraft-fonts-special.zip special-pack/*
-          mv minecraft-fonts-special.zip ../../../
+          cd tools/out
+          zip -j ../../minecraft-fonts-modern.zip modern/minecraft*.ttf modern/minecraft*.woff2
+          zip -j ../../minecraft-fonts-legacy.zip legacy/*.ttf legacy/*.woff2
+          zip -j ../../minecraft-fonts-special.zip modern/enchanting*.ttf modern/enchanting*.woff2 modern/illager*.ttf modern/illager*.woff2
 
       - name: Upload to Release
         uses: softprops/action-gh-release@v1
