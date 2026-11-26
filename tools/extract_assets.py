@@ -27,6 +27,7 @@ RESOURCES_URL = "https://resources.download.minecraft.net"
 LEGACY_VERSION = "1.8.9"
 MODERN_FONTS = ["default", "alt", "illageralt", "uniform"]
 SPRITE_ATLASES = ["blocks", "items"]
+PLAYER_SKINS_FOLDER = "assets/minecraft/textures/entity/player/"
 ZIP_TIMESTAMP = (1980, 1, 1, 0, 0, 0)
 
 
@@ -138,6 +139,9 @@ def build_sprites(game: GameVersion) -> Pack:
                 metadata = game.read(f"{texture}.mcmeta")
                 if metadata is not None:
                     pack.add(f"{texture}.mcmeta", metadata)
+    for name in game.jar.namelist():
+        if name.startswith(PLAYER_SKINS_FOLDER) and name.endswith(".png"):
+            pack.add(name.removeprefix("assets/"), game.jar.read(name))
     return pack
 
 

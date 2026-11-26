@@ -1,6 +1,6 @@
 use mctext::{
     MCText as RustMCText, NamedColor, Span as RustSpan, SpanBuilder as RustSpanBuilder,
-    Style as RustStyle, TextColor,
+    Style as RustStyle, TextColor, TextObject,
 };
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
@@ -15,13 +15,37 @@ pub struct Span {
     pub text: String,
     pub color: Option<Color>,
     pub style: Style,
-    pub sprite: Option<Sprite>,
+    pub object: Option<Object>,
 }
 
 #[derive(Serialize, Deserialize)]
-pub struct Sprite {
-    pub atlas: String,
-    pub sprite: String,
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum Object {
+    Sprite {
+        atlas: String,
+        sprite: String,
+    },
+    PlayerHead {
+        name: Option<String>,
+        id: Option<String>,
+        hat: bool,
+    },
+}
+
+impl From<&TextObject> for Object {
+    fn from(object: &TextObject) -> Self {
+        match object {
+            TextObject::Sprite(sprite) => Object::Sprite {
+                atlas: sprite.atlas.clone(),
+                sprite: sprite.sprite.clone(),
+            },
+            TextObject::PlayerHead(head) => Object::PlayerHead {
+                name: head.profile.name.clone(),
+                id: head.profile.id.map(|id| id.to_string()),
+                hat: head.hat,
+            },
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -82,10 +106,7 @@ impl From<&RustSpan> for Span {
             text: s.text.clone(),
             color: s.color.map(Color::from),
             style: Style::from(&s.style),
-            sprite: s.sprite.clone().map(|sprite| Sprite {
-                atlas: sprite.atlas,
-                sprite: sprite.sprite,
-            }),
+            object: s.object.as_ref().map(Object::from),
         }
     }
 }
@@ -255,7 +276,8 @@ pub fn named_colors() -> JsValue {
 mod rendering {
     use super::*;
     use mctext::{
-        Font as RustFont, FontOptions, LayoutOptions, RenderOptions, Sampling, TextAlign,
+        Font as RustFont, FontOptions, LayoutOptions, RenderOptions, Sampling, Skins as RustSkins,
+        TextAlign, Uuid,
     };
 
     #[wasm_bindgen]
@@ -357,6 +379,28 @@ mod rendering {
         /// Options: `{ scale?, shadow?, maxWidth?, align?: "left" | "center" | "right",
         /// sampling?: "nearest" | "area", seed?, tick? }`.
         pub fn render(&self, text: &MCText, options: JsValue) -> Result<RenderResult, JsError> {
+            self.render_frame(text, options, None)
+        }
+
+        /// `render`, drawing player heads with these skins.
+        #[wasm_bindgen(js_name = renderWithSkins)]
+        pub fn render_with_skins(
+            &self,
+            text: &MCText,
+            skins: &Skins,
+            options: JsValue,
+        ) -> Result<RenderResult, JsError> {
+            self.render_frame(text, options, Some(&skins.inner))
+        }
+    }
+
+    impl Font {
+        fn render_frame(
+            &self,
+            text: &MCText,
+            options: JsValue,
+            skins: Option<&RustSkins>,
+        ) -> Result<RenderResult, JsError> {
             let options: JsRenderOptions = from_optional(options)?;
             let layout_options = LayoutOptions {
                 max_width: options.max_width,
@@ -369,6 +413,7 @@ mod rendering {
                 shadow: options.shadow,
                 sampling: options.sampling.into(),
                 tick: options.tick,
+                skins,
             };
             let layout = self.inner.layout(&text.inner, &layout_options);
             let image = self.inner.render_image(&layout, &render_options);
@@ -377,6 +422,30 @@ mod rendering {
                 height: image.height,
                 data: image.pixels,
             })
+        }
+    }
+
+    /// Player skins for heads, by name or UUID; reuse one across renders.
+    #[wasm_bindgen]
+    #[derive(Default)]
+    pub struct Skins {
+        inner: RustSkins,
+    }
+
+    #[wasm_bindgen]
+    impl Skins {
+        #[wasm_bindgen(constructor)]
+        pub fn new() -> Skins {
+            Skins::default()
+        }
+
+        /// Adds a skin PNG for the player with this name or UUID.
+        pub fn add(&mut self, player: &str, png: &[u8]) -> Result<(), JsError> {
+            let added = match Uuid::parse(player) {
+                Some(id) => self.inner.insert_id(id, png),
+                None => self.inner.insert_name(player, png),
+            };
+            added.map_err(|e| JsError::new(&e.to_string()))
         }
     }
 

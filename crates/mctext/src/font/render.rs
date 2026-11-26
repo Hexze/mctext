@@ -3,17 +3,19 @@ use std::ops::Range;
 use super::Font;
 use super::glyph::GlyphImage;
 use super::layout::{PlacedGlyph, SPRITE_SIZE, TextLayout};
+use super::skins::Skins;
 use crate::color::TextColor;
-use crate::sprite::Sprite;
+use crate::object::TextObject;
 
 const RGBA: usize = 4;
 const OPAQUE: u8 = u8::MAX;
 const ITALIC_SHEAR_AT_TOP: f32 = 1.0;
 const ITALIC_SHEAR_PER_UNIT: f32 = 0.25;
 const AREA_SAMPLES_PER_AXIS: u32 = 4;
-/// Sprites sit with their top one unit above the line, so their bottom meets the baseline.
-const SPRITE_TOP: f32 = -1.0;
-const SPRITE_SHADOW_OFFSET: f32 = 1.0;
+/// Inline objects sit with their top one unit above the line, so their bottom meets the
+/// baseline.
+const OBJECT_TOP: f32 = -1.0;
+const OBJECT_SHADOW_OFFSET: f32 = 1.0;
 const PIXEL_CENTER: f32 = 0.5;
 
 /// How each output pixel takes its color from the glyphs.
@@ -27,14 +29,16 @@ pub enum Sampling {
     Area,
 }
 
-#[derive(Debug, Clone, Copy)]
-pub struct RenderOptions {
+#[derive(Clone, Copy)]
+pub struct RenderOptions<'a> {
     /// Pixels per text unit; the game's GUI scale.
     pub scale: f32,
     pub shadow: bool,
     pub sampling: Sampling,
     /// Game tick of animated sprites; 20 ticks make a second.
     pub tick: u32,
+    /// Skins for player heads; heads without one show the game's default skin.
+    pub skins: Option<&'a Skins>,
 }
 
 /// A transparent RGBA image holding one rendered layout.
@@ -87,13 +91,14 @@ enum Pass {
     Main,
 }
 
-impl Default for RenderOptions {
+impl Default for RenderOptions<'_> {
     fn default() -> Self {
         Self {
             scale: 1.0,
             shadow: true,
             sampling: Sampling::Nearest,
             tick: 0,
+            skins: None,
         }
     }
 }
@@ -154,7 +159,7 @@ impl Font {
         options: &RenderOptions,
     ) {
         let origin = Origin { x, y };
-        for quad in self.quads(layout, options.shadow, options.tick) {
+        for quad in self.quads(layout, options.shadow, options.tick, options.skins) {
             draw_quad(canvas, &quad, origin, options);
         }
     }
@@ -186,7 +191,7 @@ impl Font {
 
     /// The area `layout` draws on, or `None` when it draws nothing.
     pub fn bounds(&self, layout: &TextLayout, shadow: bool) -> Option<Bounds> {
-        self.quads(layout, shadow, 0)
+        self.quads(layout, shadow, 0, None)
             .iter()
             .map(Quad::bounds)
             .reduce(Bounds::union)
@@ -197,13 +202,19 @@ impl Font {
         layout
             .glyphs
             .iter()
-            .filter_map(|placed| placed.sprite.as_ref())
+            .filter_map(|placed| placed.object.as_ref()?.sprite())
             .map(|sprite| u64::from(self.sprite_period(sprite)))
             .fold(1, least_common_multiple)
             .min(u64::from(u32::MAX)) as u32
     }
 
-    fn quads<'a>(&'a self, layout: &TextLayout, shadow: bool, tick: u32) -> Vec<Quad<'a>> {
+    fn quads<'a>(
+        &'a self,
+        layout: &TextLayout,
+        shadow: bool,
+        tick: u32,
+        skins: Option<&'a Skins>,
+    ) -> Vec<Quad<'a>> {
         let passes: &[Pass] = if shadow {
             &[Pass::Shadow, Pass::Main]
         } else {
@@ -225,8 +236,12 @@ impl Font {
                 });
             }
             for placed in &layout.glyphs {
-                match &placed.sprite {
-                    Some(sprite) => quads.push(self.sprite_quad(placed, sprite, pass, tick)),
+                match &placed.object {
+                    Some(object) => {
+                        for image in self.object_images(object, tick, skins) {
+                            quads.push(object_quad(placed, pass, image));
+                        }
+                    }
                     None => self.push_glyph_quads(placed, pass, &mut quads),
                 }
             }
@@ -234,24 +249,27 @@ impl Font {
         quads
     }
 
-    /// Sprites ignore bold and italic and take the text color as a tint, as in the game.
-    fn sprite_quad<'a>(
+    /// The images an object draws, bottom first: a sprite's current frame, or a player's face
+    /// with the hat layer over it.
+    fn object_images<'a>(
         &'a self,
-        placed: &PlacedGlyph,
-        sprite: &Sprite,
-        pass: Pass,
+        object: &TextObject,
         tick: u32,
-    ) -> Quad<'a> {
-        let offset = pass.offset(SPRITE_SHADOW_OFFSET);
-        Quad {
-            left: placed.x + offset,
-            top: placed.y + SPRITE_TOP + offset,
-            width: SPRITE_SIZE,
-            height: SPRITE_SIZE,
-            shear_top: 0.0,
-            shear_bottom: 0.0,
-            color: pass.color(placed.color),
-            image: Some(self.sprite_image(sprite, tick)),
+        skins: Option<&'a Skins>,
+    ) -> Vec<GlyphImage<'a>> {
+        match object {
+            TextObject::Sprite(sprite) => vec![self.sprite_image(sprite, tick)],
+            TextObject::PlayerHead(head) => {
+                let Some(regions) = self.player_textures.head(&head.profile, skins) else {
+                    return vec![GlyphImage::missing_texture()];
+                };
+                let region = |area| GlyphImage::from_sheet(regions.skin, area, 1.0, 0.0);
+                let mut images = vec![region(regions.face)];
+                if head.hat {
+                    images.push(region(regions.hat));
+                }
+                images
+            }
         }
     }
 
@@ -300,6 +318,21 @@ impl Bounds {
             right: self.right.max(other.right),
             bottom: self.bottom.max(other.bottom),
         }
+    }
+}
+
+/// Inline objects ignore bold and italic and take the text color as a tint, as in the game.
+fn object_quad<'a>(placed: &PlacedGlyph, pass: Pass, image: GlyphImage<'a>) -> Quad<'a> {
+    let offset = pass.offset(OBJECT_SHADOW_OFFSET);
+    Quad {
+        left: placed.x + offset,
+        top: placed.y + OBJECT_TOP + offset,
+        width: SPRITE_SIZE,
+        height: SPRITE_SIZE,
+        shear_top: 0.0,
+        shear_bottom: 0.0,
+        color: pass.color(placed.color),
+        image: Some(image),
     }
 }
 

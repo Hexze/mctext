@@ -28,7 +28,7 @@ fn render(font: &Font, text: &str, (x, y, options): (f32, f32, RenderOptions)) -
     pixels
 }
 
-fn at(x: f32, y: f32, scale: f32, shadow: bool) -> (f32, f32, RenderOptions) {
+fn at(x: f32, y: f32, scale: f32, shadow: bool) -> (f32, f32, RenderOptions<'static>) {
     let options = RenderOptions {
         scale,
         shadow,

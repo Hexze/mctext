@@ -5,8 +5,8 @@ use serde_json::{Map, Value};
 
 use super::image::RgbaImage;
 use crate::identifier;
+use crate::object::Sprite;
 use crate::pack::{AssetError, Pack};
-use crate::sprite::Sprite;
 
 const DEFAULT_FRAME_TIME: u32 = 1;
 

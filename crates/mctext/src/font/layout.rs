@@ -2,13 +2,13 @@ use super::Font;
 use super::glyph::Glyph;
 use super::obfuscation::Random;
 use crate::color::TextColor;
-use crate::sprite::Sprite;
+use crate::object::TextObject;
 use crate::style::Style;
 use crate::text::MCText;
 
 /// Height of one line of text, in text units.
 pub const LINE_HEIGHT: f32 = 9.0;
-/// Width and height of an inline sprite, in text units.
+/// Width and height of an inline object, in text units.
 pub const SPRITE_SIZE: f32 = 8.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -31,11 +31,11 @@ pub struct LayoutOptions {
     pub obfuscation_seed: u64,
 }
 
-/// A character or sprite placed at `x`, with `y` at the top of its line.
+/// A character or inline object placed at `x`, with `y` at the top of its line.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlacedGlyph {
     pub character: char,
-    pub sprite: Option<Sprite>,
+    pub object: Option<TextObject>,
     pub x: f32,
     pub y: f32,
     pub color: TextColor,
@@ -69,7 +69,7 @@ struct StyledChar<'a> {
     character: char,
     color: TextColor,
     style: Style,
-    sprite: Option<&'a Sprite>,
+    object: Option<&'a TextObject>,
 }
 
 impl Default for LayoutOptions {
@@ -118,21 +118,22 @@ impl Font {
             .flat_map(|span| span.text.chars().map(move |character| (span, character)))
             .filter(|&(_, character)| character == '\n' || !character.is_control())
             .map(|(span, character)| StyledChar {
-                character: if span.style.obfuscated && span.sprite.is_none() {
+                character: if span.style.obfuscated && span.object.is_none() {
                     self.obfuscate(character, &mut random)
                 } else {
                     character
                 },
                 color: span.color.unwrap_or(options.color),
                 style: span.style,
-                sprite: span.sprite.as_ref(),
+                object: span.object.as_ref(),
             })
             .collect()
     }
 
-    /// The glyph laid out for `styled`; a sprite takes a fixed square drawn at render time.
+    /// The glyph laid out for `styled`; an inline object takes a fixed square drawn at render
+    /// time.
     fn styled_glyph(&self, styled: &StyledChar) -> Glyph<'_> {
-        match styled.sprite {
+        match styled.object {
             Some(_) => Glyph::space(SPRITE_SIZE),
             None => self.glyph(styled.character),
         }
@@ -202,7 +203,7 @@ impl Font {
             }
             layout.glyphs.push(PlacedGlyph {
                 character: styled.character,
-                sprite: styled.sprite.cloned(),
+                object: styled.object.cloned(),
                 x: pen,
                 y,
                 color: styled.color,

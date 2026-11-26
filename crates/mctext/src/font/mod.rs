@@ -7,6 +7,7 @@ mod legacy;
 mod modern;
 mod obfuscation;
 mod render;
+mod skins;
 mod unihex;
 
 use std::sync::OnceLock;
@@ -14,15 +15,17 @@ use std::sync::OnceLock;
 pub use glyph::{Glyph, GlyphImage};
 pub use layout::{LINE_HEIGHT, LayoutOptions, PlacedEffect, PlacedGlyph, TextAlign, TextLayout};
 pub use render::{Bounds, Canvas, RenderOptions, Sampling, TextImage};
+pub use skins::Skins;
 
 use atlas::SpriteAtlases;
 #[cfg(feature = "legacy")]
 use legacy::LegacyFont;
 use modern::ModernFont;
 use obfuscation::{ObfuscationTable, Random};
+use skins::PlayerTextures;
 
+use crate::object::Sprite;
 use crate::pack::{AssetError, Pack};
-use crate::sprite::Sprite;
 
 pub const DEFAULT_FONT: &str = "minecraft:default";
 pub const UNIFORM_FONT: &str = "minecraft:uniform";
@@ -79,6 +82,7 @@ pub struct FontOptions {
 pub struct Font {
     source: FontSource,
     sprites: SpriteAtlases,
+    player_textures: PlayerTextures,
     obfuscation: OnceLock<ObfuscationTable>,
 }
 
@@ -123,6 +127,7 @@ impl Font {
         Ok(Self::with_source(
             FontSource::Legacy(Box::new(font)),
             SpriteAtlases::default(),
+            PlayerTextures::default(),
         ))
     }
 
@@ -133,13 +138,19 @@ impl Font {
         Ok(Self::with_source(
             FontSource::Modern(font),
             SpriteAtlases::load(pack)?,
+            PlayerTextures::load(pack)?,
         ))
     }
 
-    fn with_source(source: FontSource, sprites: SpriteAtlases) -> Self {
+    fn with_source(
+        source: FontSource,
+        sprites: SpriteAtlases,
+        player_textures: PlayerTextures,
+    ) -> Self {
         Self {
             source,
             sprites,
+            player_textures,
             obfuscation: OnceLock::new(),
         }
     }

@@ -2,7 +2,7 @@ use std::fmt;
 use std::ops::{Add, AddAssign};
 
 use crate::color::{NamedColor, TextColor};
-use crate::sprite::{OBJECT_PLACEHOLDER, Sprite};
+use crate::object::{OBJECT_PLACEHOLDER, PlayerHead, Sprite, TextObject};
 use crate::style::{RESET_CODE, Style, is_reset_code};
 
 #[cfg(feature = "serde")]
@@ -13,7 +13,7 @@ pub const FORMAT_SIGN: char = '\u{00A7}';
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LegacyError {
     RgbColor(TextColor),
-    Sprite(Sprite),
+    Object(Box<TextObject>),
 }
 
 impl fmt::Display for LegacyError {
@@ -22,13 +22,7 @@ impl fmt::Display for LegacyError {
             LegacyError::RgbColor(color) => {
                 write!(f, "{} has no legacy formatting code", color.to_hex())
             }
-            LegacyError::Sprite(sprite) => {
-                write!(
-                    f,
-                    "sprite {} cannot be written as legacy text",
-                    sprite.sprite
-                )
-            }
+            LegacyError::Object(_) => write!(f, "inline objects cannot be written as legacy text"),
         }
     }
 }
@@ -38,7 +32,7 @@ impl std::error::Error for LegacyError {}
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub struct Span {
-    /// The span's text; [`OBJECT_PLACEHOLDER`] for a sprite.
+    /// The span's text; [`OBJECT_PLACEHOLDER`] for an inline object.
     pub text: String,
     pub color: Option<TextColor>,
     pub style: Style,
@@ -46,7 +40,7 @@ pub struct Span {
         feature = "serde",
         serde(default, skip_serializing_if = "Option::is_none")
     )]
-    pub sprite: Option<Sprite>,
+    pub object: Option<TextObject>,
 }
 
 impl Span {
@@ -55,13 +49,13 @@ impl Span {
             text: text.into(),
             color: None,
             style: Style::default(),
-            sprite: None,
+            object: None,
         }
     }
 
-    pub fn from_sprite(sprite: Sprite) -> Self {
+    pub fn from_object(object: impl Into<TextObject>) -> Self {
         Self {
-            sprite: Some(sprite),
+            object: Some(object.into()),
             ..Self::new(OBJECT_PLACEHOLDER)
         }
     }
@@ -129,7 +123,11 @@ impl SpanBuilder {
     }
 
     pub fn then_sprite(self, sprite: Sprite) -> SpanBuilder {
-        self.then_span(Span::from_sprite(sprite))
+        self.then_span(Span::from_object(sprite))
+    }
+
+    pub fn then_player_head(self, head: PlayerHead) -> SpanBuilder {
+        self.then_span(Span::from_object(head))
     }
 
     pub fn build(mut self) -> MCText {
@@ -228,7 +226,14 @@ impl MCText {
     pub fn sprite(self, sprite: Sprite) -> SpanBuilder {
         SpanBuilder {
             mctext: self,
-            span: Span::from_sprite(sprite),
+            span: Span::from_object(sprite),
+        }
+    }
+
+    pub fn player_head(self, head: PlayerHead) -> SpanBuilder {
+        SpanBuilder {
+            mctext: self,
+            span: Span::from_object(head),
         }
     }
 
@@ -255,8 +260,8 @@ impl MCText {
         let mut active_style = Style::default();
 
         for span in self.spans.iter().filter(|span| !span.is_empty()) {
-            if let Some(sprite) = &span.sprite {
-                return Err(LegacyError::Sprite(sprite.clone()));
+            if let Some(object) = &span.object {
+                return Err(LegacyError::Object(Box::new(object.clone())));
             }
             let color = span.color.map(legacy_color).transpose()?;
             let loses_formatting = active_style.merge(&span.style) != span.style;

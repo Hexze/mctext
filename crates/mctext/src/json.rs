@@ -1,5 +1,7 @@
 use crate::color::TextColor;
-use crate::sprite::{BLOCKS_ATLAS, Sprite};
+use crate::object::{
+    BLOCKS_ATLAS, PlayerHead, PlayerProfile, ProfileProperty, Sprite, TextObject, Uuid,
+};
 use crate::style::Style;
 use crate::text::{MCText, Span};
 use serde_json::{Map, Value};
@@ -110,30 +112,103 @@ fn push_contents(
             style,
             ..Span::new(key)
         });
-    } else if let Some(sprite) = atlas_sprite(obj) {
+    } else if let Some(object) = text_object(obj) {
         text.push(Span {
             color,
             style,
-            ..Span::from_sprite(sprite)
+            ..Span::from_object(object)
         });
     } else if let Some(fallback) = obj.get("fallback").filter(|_| is_object(obj)) {
         extract_spans(fallback, color, style, text);
     }
 }
 
-/// The sprite of an `{"object": "atlas"}` component, or of one that leaves out `object` but
-/// names a `sprite`.
-fn atlas_sprite(obj: &Map<String, Value>) -> Option<Sprite> {
-    let kind = obj.get("object").and_then(Value::as_str);
-    if kind.is_some_and(|kind| kind != "atlas") {
-        return None;
+/// The object an `{"object": ...}` component draws. Without an `object` key the type comes
+/// from the keys present, as in the game: `sprite` for an atlas sprite, `player` for a head.
+fn text_object(obj: &Map<String, Value>) -> Option<TextObject> {
+    let kind = match obj.get("object").and_then(Value::as_str) {
+        Some(kind) => kind,
+        None if obj.contains_key("sprite") => "atlas",
+        None if obj.contains_key("player") => "player",
+        None => return None,
+    };
+    match kind {
+        "atlas" => atlas_sprite(obj).map(TextObject::Sprite),
+        "player" => player_head(obj).map(TextObject::PlayerHead),
+        _ => None,
     }
+}
+
+fn atlas_sprite(obj: &Map<String, Value>) -> Option<Sprite> {
     let sprite = obj.get("sprite").and_then(Value::as_str)?;
     let atlas = obj
         .get("atlas")
         .and_then(Value::as_str)
         .unwrap_or(BLOCKS_ATLAS);
     Some(Sprite::new(atlas, sprite))
+}
+
+fn player_head(obj: &Map<String, Value>) -> Option<PlayerHead> {
+    let profile = match obj.get("player")? {
+        Value::String(name) => PlayerProfile::named(name),
+        Value::Object(profile) => player_profile(profile)?,
+        _ => return None,
+    };
+    let hat = obj.get("hat").and_then(Value::as_bool).unwrap_or(true);
+    Some(PlayerHead { profile, hat })
+}
+
+fn player_profile(profile: &Map<String, Value>) -> Option<PlayerProfile> {
+    let string = |key: &str| profile.get(key).and_then(Value::as_str).map(str::to_string);
+    let id = match profile.get("id") {
+        None => None,
+        Some(id) => Some(parse_uuid(id)?),
+    };
+    let properties = match profile.get("properties") {
+        None => Vec::new(),
+        Some(properties) => parse_properties(properties)?,
+    };
+    Some(PlayerProfile {
+        name: string("name"),
+        id,
+        properties,
+        texture: string("texture"),
+    })
+}
+
+/// A UUID as the game's four signed integers, or as a string.
+fn parse_uuid(value: &Value) -> Option<Uuid> {
+    match value {
+        Value::String(text) => Uuid::parse(text),
+        Value::Array(parts) => {
+            let parts: Vec<i32> = parts
+                .iter()
+                .map(|part| part.as_i64().and_then(|p| i32::try_from(p).ok()))
+                .collect::<Option<_>>()?;
+            Some(Uuid::from_int_array(parts.try_into().ok()?))
+        }
+        _ => None,
+    }
+}
+
+fn parse_properties(value: &Value) -> Option<Vec<ProfileProperty>> {
+    value
+        .as_array()?
+        .iter()
+        .map(|property| {
+            let string = |key: &str| {
+                property
+                    .get(key)
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+            };
+            Some(ProfileProperty {
+                name: string("name")?,
+                value: string("value")?,
+                signature: string("signature"),
+            })
+        })
+        .collect()
 }
 
 fn is_object(obj: &Map<String, Value>) -> bool {
@@ -178,18 +253,72 @@ pub fn to_json(text: &MCText) -> String {
     format!("[{}]", components.join(","))
 }
 
+fn object_fields(object: &TextObject) -> Vec<String> {
+    let field = |key: &str, value: Value| format!("{}:{value}", Value::from(key));
+    match object {
+        TextObject::Sprite(sprite) => vec![
+            field("object", "atlas".into()),
+            field("atlas", sprite.atlas.as_str().into()),
+            field("sprite", sprite.sprite.as_str().into()),
+        ],
+        TextObject::PlayerHead(head) => {
+            let mut fields = vec![
+                field("object", "player".into()),
+                field("player", profile_json(&head.profile)),
+            ];
+            if !head.hat {
+                fields.push(field("hat", false.into()));
+            }
+            fields
+        }
+    }
+}
+
+/// A profile with only a name is written as that name, the form commands usually take.
+fn profile_json(profile: &PlayerProfile) -> Value {
+    let name_only = PlayerProfile {
+        name: profile.name.clone(),
+        ..PlayerProfile::default()
+    };
+    if let (true, Some(name)) = (*profile == name_only, &profile.name) {
+        return name.as_str().into();
+    }
+    let mut map = Map::new();
+    if let Some(name) = &profile.name {
+        map.insert("name".into(), name.as_str().into());
+    }
+    if let Some(id) = profile.id {
+        map.insert("id".into(), id.to_int_array().to_vec().into());
+    }
+    if !profile.properties.is_empty() {
+        let properties = profile
+            .properties
+            .iter()
+            .map(property_json)
+            .collect::<Vec<_>>();
+        map.insert("properties".into(), properties.into());
+    }
+    if let Some(texture) = &profile.texture {
+        map.insert("texture".into(), texture.as_str().into());
+    }
+    Value::Object(map)
+}
+
+fn property_json(property: &ProfileProperty) -> Value {
+    let mut map = Map::new();
+    map.insert("name".into(), property.name.as_str().into());
+    map.insert("value".into(), property.value.as_str().into());
+    if let Some(signature) = &property.signature {
+        map.insert("signature".into(), signature.as_str().into());
+    }
+    Value::Object(map)
+}
+
 fn span_to_json(span: &Span) -> String {
     let mut parts = Vec::new();
 
-    match &span.sprite {
-        Some(sprite) => {
-            parts.push(r#""object":"atlas""#.to_string());
-            parts.push(format!(r#""atlas":{}"#, Value::from(sprite.atlas.as_str())));
-            parts.push(format!(
-                r#""sprite":{}"#,
-                Value::from(sprite.sprite.as_str())
-            ));
-        }
+    match &span.object {
+        Some(object) => parts.extend(object_fields(object)),
         None => parts.push(format!(r#""text":{}"#, Value::from(span.text.as_str()))),
     }
 

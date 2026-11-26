@@ -281,8 +281,23 @@ for tick in range(min(font.animation_period(text), 100)):
 frames[0].save("hot.gif", save_all=True, append_images=frames[1:], duration=50, loop=0)
 ```
 
-Player heads (`"object": "player"`) show their `fallback` component, since they need skins
-from Mojang's servers.
+### Player heads
+
+`{"player": "Notch"}`, or a full profile such as
+`{"player": {"name": "Notch", "id": "069a79f4-44e9-4726-a5be-fca90e38aaf5"}, "hat": false}`,
+draws the player's face. mctext never goes online: pass the skins you have, and heads without
+one show the default skin the game would (Steve, Alex and the rest, picked from the player's
+UUID). Supplied skins are prepared the way the game prepares downloaded ones, so old 64×32
+skins such as Notch's draw correctly.
+
+```python
+skins = mctext.Skins()
+skins.add("Notch", open("notch.png", "rb").read())  # or a UUID string as the key
+result = font.render(mctext.parse_json('{"player":"Notch"}'), scale=4, skins=skins)
+```
+
+In JavaScript, build a `Skins`, `add` each skin, and call `font.renderWithSkins(text, skins,
+options)`.
 
 ## Cargo Features
 
@@ -290,7 +305,7 @@ from Mojang's servers.
 |---------|-------------|
 | `modern` | Latest release's fonts, about 1.8 MB (default) |
 | `legacy` | Minecraft 1.8.9's font, about 0.9 MB |
-| `sprites` | Block and item textures for inline sprites, about 0.9 MB |
+| `sprites` | Block and item textures for inline sprites, and the default player skins, about 0.9 MB |
 | `serde` | Serialization support |
 
 Without `modern` or `legacy`, the crate parses and formats text only.

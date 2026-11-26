@@ -1,12 +1,12 @@
 use mctext::{
-    LegacyError, MCText, NamedColor, OBJECT_PLACEHOLDER, Sprite, TextColor, to_json,
+    LegacyError, MCText, NamedColor, OBJECT_PLACEHOLDER, Sprite, TextColor, TextObject, to_json,
     try_parse_json_component,
 };
 
 fn sprites(text: &MCText) -> Vec<Option<Sprite>> {
     text.spans()
         .iter()
-        .map(|span| span.sprite.clone())
+        .map(|span| span.object.as_ref().and_then(TextObject::sprite).cloned())
         .collect()
 }
 
@@ -30,7 +30,7 @@ fn explicit_atlas_sprites_keep_their_atlas_and_style() {
     let text = try_parse_json_component(json).unwrap();
     let span = &text.spans()[0];
     assert_eq!(
-        span.sprite,
+        sprites(&text)[0],
         Some(Sprite::new("minecraft:items", "minecraft:item/diamond"))
     );
     assert_eq!(span.color, Some(TextColor::Named(NamedColor::Aqua)));
@@ -50,20 +50,6 @@ fn sprite_children_follow_the_sprite() {
 }
 
 #[test]
-fn player_objects_show_their_fallback() {
-    let json = r#"{"object":"player","player":{"name":"Notch"},"fallback":{"text":"[Notch]"}}"#;
-    let text = try_parse_json_component(json).unwrap();
-    assert_eq!(text.plain_text(), "[Notch]");
-    assert!(text.spans().iter().all(|span| span.sprite.is_none()));
-}
-
-#[test]
-fn player_objects_without_fallback_show_nothing() {
-    let text = try_parse_json_component(r#"{"player":{"name":"Notch"}}"#).unwrap();
-    assert_eq!(text.plain_text(), "");
-}
-
-#[test]
 fn sprites_round_trip_through_json() {
     let text = MCText::new()
         .sprite(Sprite::block("block/water_still"))
@@ -79,7 +65,10 @@ fn sprites_round_trip_through_json() {
 fn legacy_codes_cannot_hold_sprites() {
     let sprite = Sprite::block("block/fire_0");
     let text = MCText::new().sprite(sprite.clone()).build();
-    assert_eq!(text.to_legacy(), Err(LegacyError::Sprite(sprite)));
+    assert_eq!(
+        text.to_legacy(),
+        Err(LegacyError::Object(Box::new(TextObject::Sprite(sprite))))
+    );
 }
 
 #[cfg(feature = "sprites")]

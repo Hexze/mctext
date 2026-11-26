@@ -143,6 +143,7 @@ The image is sized to fit the text, its shadow, and any glyphs that rise above t
 | `sampling` | `"nearest"` | `"nearest"` matches the game; `"area"` gives even edges at fractional scales |
 | `seed` | `0` | Picks the characters obfuscated (`§k`) text turns into; change it per frame to animate |
 | `tick` | `0` | Game tick (20 per second) that animated sprites show |
+| `skins` | `None` | A `Skins` holding player skins for heads |
 
 ### Sprites
 
@@ -157,6 +158,18 @@ for tick in range(min(font.animation_period(text), 100)):
     result = font.render(text, scale=4, tick=tick, seed=tick)
     frames.append(Image.frombytes("RGBA", (result.width, result.height), result.data()))
 frames[0].save("hot.gif", save_all=True, append_images=frames[1:], duration=50, loop=0)
+```
+
+### Player heads
+
+`{"player": "Notch"}` draws a player's face. mctext never goes online: add the skins you
+have to a `Skins`, keyed by name or UUID, and reuse it across renders. Heads without a skin
+show the default skin the game would pick for that player.
+
+```python
+skins = mctext.Skins()
+skins.add("Notch", open("notch.png", "rb").read())
+result = font.render(mctext.parse_json('{"player":"Notch"}'), scale=4, skins=skins)
 ```
 
 ## License

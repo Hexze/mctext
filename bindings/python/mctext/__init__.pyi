@@ -23,6 +23,7 @@ class Span:
     color: Optional[Color]
     style: Style
     sprite: Optional[Tuple[str, str]]
+    player: Optional[str]
 
 class SpanBuilder:
     def color(self, color: str) -> SpanBuilder: ...
@@ -77,7 +78,12 @@ class Font:
         sampling: Literal["nearest", "area"] = "nearest",
         seed: int = 0,
         tick: int = 0,
+        skins: Optional[Skins] = None,
     ) -> RenderResult: ...
+
+class Skins:
+    def __init__(self) -> None: ...
+    def add(self, player: str, png: bytes) -> None: ...
 
 class RenderResult:
     width: int

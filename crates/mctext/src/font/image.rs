@@ -60,6 +60,15 @@ impl RgbaImage {
         pixel
     }
 
+    pub fn alpha(&self, x: u32, y: u32) -> u8 {
+        self.pixel(x, y)[3]
+    }
+
+    pub fn set_alpha(&mut self, x: u32, y: u32, alpha: u8) {
+        let index = (y as usize * self.width as usize + x as usize) * RGBA + 3;
+        self.pixels[index] = alpha;
+    }
+
     /// Whether the pixel counts as drawn when the game measures glyph widths: its alpha, or its
     /// luminance for images without an alpha channel.
     pub fn is_drawn(&self, x: u32, y: u32) -> bool {

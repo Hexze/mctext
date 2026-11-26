@@ -1,6 +1,6 @@
 use ::mctext::{
     MCText as RustMCText, NamedColor, Span as RustSpan, SpanBuilder as RustSpanBuilder,
-    Style as RustStyle, TextColor,
+    Style as RustStyle, TextColor, TextObject,
 };
 use pyo3::prelude::*;
 
@@ -112,6 +112,9 @@ pub struct Span {
     /// `(atlas, sprite)` for an inline sprite.
     #[pyo3(get)]
     sprite: Option<(String, String)>,
+    /// The player's name, or else their UUID, for an inline player head.
+    #[pyo3(get)]
+    player: Option<String>,
 }
 
 #[pymethods]
@@ -142,7 +145,19 @@ impl From<&RustSpan> for Span {
             text: s.text.clone(),
             color: s.color.map(|c| Color { inner: c }),
             style: Style::from(&s.style),
-            sprite: s.sprite.clone().map(|sprite| (sprite.atlas, sprite.sprite)),
+            sprite: s
+                .object
+                .as_ref()
+                .and_then(TextObject::sprite)
+                .map(|sprite| (sprite.atlas.clone(), sprite.sprite.clone())),
+            player: s
+                .object
+                .as_ref()
+                .and_then(TextObject::player_head)
+                .and_then(|head| {
+                    let profile = &head.profile;
+                    profile.name.clone().or(profile.id.map(|id| id.to_string()))
+                }),
         }
     }
 }
@@ -308,13 +323,21 @@ fn named_colors() -> Vec<(String, char, (u8, u8, u8))> {
 mod rendering {
     use super::*;
     use ::mctext::{
-        Font as RustFont, FontOptions, LayoutOptions, RenderOptions, Sampling, TextAlign, TextImage,
+        Font as RustFont, FontOptions, LayoutOptions, RenderOptions, Sampling, Skins as RustSkins,
+        TextAlign, TextImage, Uuid,
     };
     use pyo3::exceptions::{PyRuntimeError, PyValueError};
 
     #[pyclass(frozen)]
     pub struct Font {
         inner: RustFont,
+    }
+
+    /// Player skins for heads, by name or UUID; reuse one across renders.
+    #[pyclass]
+    #[derive(Default)]
+    pub struct Skins {
+        inner: RustSkins,
     }
 
     #[pyclass(frozen)]
@@ -366,6 +389,7 @@ mod rendering {
             sampling = "nearest",
             seed = 0,
             tick = 0,
+            skins = None,
         ))]
         #[allow(clippy::too_many_arguments)]
         fn render(
@@ -378,6 +402,7 @@ mod rendering {
             sampling: &str,
             seed: u64,
             tick: u32,
+            skins: Option<PyRef<'_, Skins>>,
         ) -> PyResult<RenderResult> {
             let layout_options = LayoutOptions {
                 max_width,
@@ -390,9 +415,27 @@ mod rendering {
                 shadow,
                 sampling: parse_sampling(sampling)?,
                 tick,
+                skins: skins.as_ref().map(|skins| &skins.inner),
             };
             let layout = self.inner.layout(&text.inner, &layout_options);
             Ok(self.inner.render_image(&layout, &render_options).into())
+        }
+    }
+
+    #[pymethods]
+    impl Skins {
+        #[new]
+        fn new() -> Self {
+            Self::default()
+        }
+
+        /// Adds a skin PNG for the player with this name or UUID.
+        fn add(&mut self, player: &str, png: &[u8]) -> PyResult<()> {
+            let added = match Uuid::parse(player) {
+                Some(id) => self.inner.insert_id(id, png),
+                None => self.inner.insert_name(player, png),
+            };
+            added.map_err(|e| PyValueError::new_err(e.to_string()))
         }
     }
 
@@ -441,6 +484,7 @@ mod rendering {
     pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
         m.add_class::<Font>()?;
         m.add_class::<RenderResult>()?;
+        m.add_class::<Skins>()?;
         Ok(())
     }
 }
