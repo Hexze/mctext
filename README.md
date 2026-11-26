@@ -247,11 +247,42 @@ let result = font.render(text, { scale: 2 });
 | `Font.legacy()` | Minecraft 1.8.9's font |
 | `font.measure(text)` | Width and height in text units, as the game measures them |
 | `font.render(text, options)` | Render to an RGBA image sized to fit, shadows included |
+| `font.animationPeriod(text)` | Ticks before the text's animated sprites all repeat |
 
 Render options: `scale` (default 1), `shadow` (default on), `maxWidth` to wrap lines,
 `align` (`left`, `center`, `right`), `sampling` (`nearest` matches the game; `area` gives
-even edges at fractional scales) and `seed`, which picks the characters obfuscated text
-turns into.
+even edges at fractional scales), `seed`, which picks the characters obfuscated text turns
+into, and `tick`, the game tick animated sprites show.
+
+## Sprites
+
+Text components can draw a block or item texture inline, as Minecraft 1.21.9 and later do:
+
+```json
+[{"sprite": "minecraft:block/fire_0"}, {"text": " Hot", "color": "gold"}]
+```
+
+`atlas` defaults to `minecraft:blocks`; `minecraft:items` holds item textures. Sprites take
+the text color as a tint, so the greyscale `block/water_still` needs `"color": "blue"` to look
+like water, as in game. Animated textures play by game tick (20 per second): pass `tick` when
+rendering, and `animationPeriod` gives the ticks before a text's sprites all repeat. Periods
+can be long when several animations mix, so cap the frame count when exporting.
+
+```python
+import mctext
+from PIL import Image
+
+font = mctext.Font.modern()
+text = mctext.parse_json('[{"sprite":"block/fire_0"},{"text":" Hot","color":"gold"}]')
+frames = []
+for tick in range(min(font.animation_period(text), 100)):
+    result = font.render(text, scale=4, tick=tick, seed=tick)
+    frames.append(Image.frombytes("RGBA", (result.width, result.height), result.data()))
+frames[0].save("hot.gif", save_all=True, append_images=frames[1:], duration=50, loop=0)
+```
+
+Player heads (`"object": "player"`) show their `fallback` component, since they need skins
+from Mojang's servers.
 
 ## Cargo Features
 
@@ -259,6 +290,7 @@ turns into.
 |---------|-------------|
 | `modern` | Latest release's fonts, about 1.8 MB (default) |
 | `legacy` | Minecraft 1.8.9's font, about 0.9 MB |
+| `sprites` | Block and item textures for inline sprites, about 0.9 MB |
 | `serde` | Serialization support |
 
 Without `modern` or `legacy`, the crate parses and formats text only.

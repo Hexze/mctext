@@ -12,10 +12,11 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [features]
-default = ["modern", "legacy"]
+default = ["modern", "legacy", "sprites"]
 font = []
 modern = ["mctext/modern", "font"]
 legacy = ["mctext/legacy", "font"]
+sprites = ["mctext/sprites", "modern"]
 
 [dependencies]
 mctext = { path = "../../crates/mctext", default-features = false }

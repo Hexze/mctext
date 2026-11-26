@@ -22,6 +22,7 @@ class Span:
     text: str
     color: Optional[Color]
     style: Style
+    sprite: Optional[Tuple[str, str]]
 
 class SpanBuilder:
     def color(self, color: str) -> SpanBuilder: ...
@@ -65,6 +66,7 @@ class Font:
     @staticmethod
     def legacy() -> Font: ...
     def measure(self, text: MCText) -> Tuple[float, float]: ...
+    def animation_period(self, text: MCText) -> int: ...
     def render(
         self,
         text: MCText,
@@ -74,6 +76,7 @@ class Font:
         align: Literal["left", "center", "right"] = "left",
         sampling: Literal["nearest", "area"] = "nearest",
         seed: int = 0,
+        tick: int = 0,
     ) -> RenderResult: ...
 
 class RenderResult:

@@ -15,6 +15,13 @@ pub struct Span {
     pub text: String,
     pub color: Option<Color>,
     pub style: Style,
+    pub sprite: Option<Sprite>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct Sprite {
+    pub atlas: String,
+    pub sprite: String,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -75,6 +82,10 @@ impl From<&RustSpan> for Span {
             text: s.text.clone(),
             color: s.color.map(Color::from),
             style: Style::from(&s.style),
+            sprite: s.sprite.clone().map(|sprite| Sprite {
+                atlas: sprite.atlas,
+                sprite: sprite.sprite,
+            }),
         }
     }
 }
@@ -276,6 +287,7 @@ mod rendering {
         align: JsAlign,
         sampling: JsSampling,
         seed: u32,
+        tick: u32,
     }
 
     #[derive(Deserialize, Default, Clone, Copy)]
@@ -304,6 +316,7 @@ mod rendering {
                 align: JsAlign::default(),
                 sampling: JsSampling::default(),
                 seed: 0,
+                tick: 0,
             }
         }
     }
@@ -333,8 +346,16 @@ mod rendering {
             vec![width, height]
         }
 
+        /// Game ticks before every sprite in `text` is back where it started; 1 when nothing
+        /// animates. Render ticks 0 up to this for one loop of an animation.
+        #[wasm_bindgen(js_name = animationPeriod)]
+        pub fn animation_period(&self, text: &MCText) -> u32 {
+            let layout = self.inner.layout(&text.inner, &LayoutOptions::default());
+            self.inner.animation_period(&layout)
+        }
+
         /// Options: `{ scale?, shadow?, maxWidth?, align?: "left" | "center" | "right",
-        /// sampling?: "nearest" | "area", seed? }`.
+        /// sampling?: "nearest" | "area", seed?, tick? }`.
         pub fn render(&self, text: &MCText, options: JsValue) -> Result<RenderResult, JsError> {
             let options: JsRenderOptions = from_optional(options)?;
             let layout_options = LayoutOptions {
@@ -347,6 +368,7 @@ mod rendering {
                 scale: options.scale,
                 shadow: options.shadow,
                 sampling: options.sampling.into(),
+                tick: options.tick,
             };
             let layout = self.inner.layout(&text.inner, &layout_options);
             let image = self.inner.render_image(&layout, &render_options);

@@ -1,11 +1,15 @@
 use super::Font;
+use super::glyph::Glyph;
 use super::obfuscation::Random;
 use crate::color::TextColor;
+use crate::sprite::Sprite;
 use crate::style::Style;
 use crate::text::MCText;
 
 /// Height of one line of text, in text units.
 pub const LINE_HEIGHT: f32 = 9.0;
+/// Width and height of an inline sprite, in text units.
+pub const SPRITE_SIZE: f32 = 8.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum TextAlign {
@@ -27,10 +31,11 @@ pub struct LayoutOptions {
     pub obfuscation_seed: u64,
 }
 
-/// A character placed at `x`, with `y` at the top of its line.
+/// A character or sprite placed at `x`, with `y` at the top of its line.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlacedGlyph {
     pub character: char,
+    pub sprite: Option<Sprite>,
     pub x: f32,
     pub y: f32,
     pub color: TextColor,
@@ -60,10 +65,11 @@ pub struct TextLayout {
 }
 
 #[derive(Clone, Copy)]
-struct StyledChar {
+struct StyledChar<'a> {
     character: char,
     color: TextColor,
     style: Style,
+    sprite: Option<&'a Sprite>,
 }
 
 impl Default for LayoutOptions {
@@ -105,26 +111,35 @@ impl Font {
         (layout.width, layout.height)
     }
 
-    fn styled_chars(&self, text: &MCText, options: &LayoutOptions) -> Vec<StyledChar> {
+    fn styled_chars<'a>(&self, text: &'a MCText, options: &LayoutOptions) -> Vec<StyledChar<'a>> {
         let mut random = Random::new(options.obfuscation_seed);
         text.spans()
             .iter()
             .flat_map(|span| span.text.chars().map(move |character| (span, character)))
             .filter(|&(_, character)| character == '\n' || !character.is_control())
             .map(|(span, character)| StyledChar {
-                character: if span.style.obfuscated {
+                character: if span.style.obfuscated && span.sprite.is_none() {
                     self.obfuscate(character, &mut random)
                 } else {
                     character
                 },
                 color: span.color.unwrap_or(options.color),
                 style: span.style,
+                sprite: span.sprite.as_ref(),
             })
             .collect()
     }
 
+    /// The glyph laid out for `styled`; a sprite takes a fixed square drawn at render time.
+    fn styled_glyph(&self, styled: &StyledChar) -> Glyph<'_> {
+        match styled.sprite {
+            Some(_) => Glyph::space(SPRITE_SIZE),
+            None => self.glyph(styled.character),
+        }
+    }
+
     fn advance(&self, styled: &StyledChar) -> f32 {
-        self.glyph(styled.character)
+        self.styled_glyph(styled)
             .styled_measured_advance(styled.style.bold)
     }
 
@@ -134,11 +149,11 @@ impl Font {
 
     /// Splits `line` at its last space before `max_width`, or mid-word when a word alone is
     /// too wide. The space a line breaks at is dropped.
-    fn wrap<'a>(
+    fn wrap<'a, 'text>(
         &self,
-        mut line: &'a [StyledChar],
+        mut line: &'a [StyledChar<'text>],
         max_width: Option<f32>,
-    ) -> Vec<&'a [StyledChar]> {
+    ) -> Vec<&'a [StyledChar<'text>]> {
         let Some(max_width) = max_width else {
             return vec![line];
         };
@@ -168,7 +183,7 @@ impl Font {
         let rules = self.rules();
         let mut pen = x;
         for styled in line {
-            let glyph = self.glyph(styled.character);
+            let glyph = self.styled_glyph(styled);
             let advance = glyph.styled_advance(styled.style.bold);
             let shadow_offset = rules.effect_shadow_offset.unwrap_or(glyph.shadow_offset);
             let effect_lines = [
@@ -187,6 +202,7 @@ impl Font {
             }
             layout.glyphs.push(PlacedGlyph {
                 character: styled.character,
+                sprite: styled.sprite.cloned(),
                 x: pen,
                 y,
                 color: styled.color,

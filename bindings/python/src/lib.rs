@@ -109,6 +109,9 @@ pub struct Span {
     text: String,
     color: Option<Color>,
     style: Style,
+    /// `(atlas, sprite)` for an inline sprite.
+    #[pyo3(get)]
+    sprite: Option<(String, String)>,
 }
 
 #[pymethods]
@@ -139,6 +142,7 @@ impl From<&RustSpan> for Span {
             text: s.text.clone(),
             color: s.color.map(|c| Color { inner: c }),
             style: Style::from(&s.style),
+            sprite: s.sprite.clone().map(|sprite| (sprite.atlas, sprite.sprite)),
         }
     }
 }
@@ -346,6 +350,13 @@ mod rendering {
             self.inner.measure(&text.inner)
         }
 
+        /// Game ticks before every sprite in `text` is back where it started; 1 when nothing
+        /// animates. Render ticks 0 up to this for one loop of an animation.
+        fn animation_period(&self, text: &MCText) -> u32 {
+            let layout = self.inner.layout(&text.inner, &LayoutOptions::default());
+            self.inner.animation_period(&layout)
+        }
+
         #[pyo3(signature = (
             text,
             scale = 1.0,
@@ -354,6 +365,7 @@ mod rendering {
             align = "left",
             sampling = "nearest",
             seed = 0,
+            tick = 0,
         ))]
         #[allow(clippy::too_many_arguments)]
         fn render(
@@ -365,6 +377,7 @@ mod rendering {
             align: &str,
             sampling: &str,
             seed: u64,
+            tick: u32,
         ) -> PyResult<RenderResult> {
             let layout_options = LayoutOptions {
                 max_width,
@@ -376,6 +389,7 @@ mod rendering {
                 scale,
                 shadow,
                 sampling: parse_sampling(sampling)?,
+                tick,
             };
             let layout = self.inner.layout(&text.inner, &layout_options);
             Ok(self.inner.render_image(&layout, &render_options).into())

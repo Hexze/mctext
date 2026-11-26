@@ -130,6 +130,7 @@ The image is sized to fit the text, its shadow, and any glyphs that rise above t
 | `Font.legacy()` | Minecraft 1.8.9's font |
 | `font.measure(text)` | `(width, height)` in text units, as the game measures them |
 | `font.render(text, ...)` | Render to an RGBA image |
+| `font.animation_period(text)` | Game ticks before the text's animated sprites all repeat |
 
 `render` keyword arguments:
 
@@ -141,6 +142,22 @@ The image is sized to fit the text, its shadow, and any glyphs that rise above t
 | `align` | `"left"` | `"left"`, `"center"` or `"right"` |
 | `sampling` | `"nearest"` | `"nearest"` matches the game; `"area"` gives even edges at fractional scales |
 | `seed` | `0` | Picks the characters obfuscated (`§k`) text turns into; change it per frame to animate |
+| `tick` | `0` | Game tick (20 per second) that animated sprites show |
+
+### Sprites
+
+JSON text can draw block and item textures inline, as Minecraft 1.21.9 and later do. Text
+color tints them, and animated ones play by `tick`:
+
+```python
+font = mctext.Font.modern()
+text = mctext.parse_json('[{"sprite":"block/fire_0"},{"text":" Hot","color":"gold"}]')
+frames = []
+for tick in range(min(font.animation_period(text), 100)):
+    result = font.render(text, scale=4, tick=tick, seed=tick)
+    frames.append(Image.frombytes("RGBA", (result.width, result.height), result.data()))
+frames[0].save("hot.gif", save_all=True, append_images=frames[1:], duration=50, loop=0)
+```
 
 ## License
 

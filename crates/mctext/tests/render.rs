@@ -33,6 +33,7 @@ fn at(x: f32, y: f32, scale: f32, shadow: bool) -> (f32, f32, RenderOptions) {
         scale,
         shadow,
         sampling: Sampling::Nearest,
+        ..RenderOptions::default()
     };
     (x, y, options)
 }

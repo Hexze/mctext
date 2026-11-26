@@ -85,7 +85,10 @@ fn legacy_codes_cannot_hold_sprites() {
 #[cfg(feature = "sprites")]
 mod textures {
     use mctext::font::DEFAULT_FONT;
-    use mctext::{Font, FontOptions, GlyphImage, Sprite};
+    use mctext::{
+        Font, FontOptions, GlyphImage, LayoutOptions, MCText, NamedColor, RenderOptions, Sprite,
+        TextImage,
+    };
 
     fn font() -> Font {
         Font::modern(DEFAULT_FONT, FontOptions::default()).unwrap()
@@ -188,5 +191,113 @@ mod textures {
     #[test]
     fn the_legacy_font_has_no_sprites() {
         assert_eq!(Font::legacy().unwrap().sprites().count(), 0);
+    }
+
+    fn render(font: &Font, text: &MCText, tick: u32, shadow: bool) -> TextImage {
+        let layout = font.layout(text, &LayoutOptions::default());
+        let options = RenderOptions {
+            shadow,
+            tick,
+            ..RenderOptions::default()
+        };
+        font.render_image(&layout, &options)
+    }
+
+    fn image_pixel(image: &TextImage, x: u32, y: u32) -> [u8; 4] {
+        let index = ((y * image.width + x) * 4) as usize;
+        image.pixels[index..index + 4].try_into().unwrap()
+    }
+
+    #[test]
+    fn sprites_advance_eight_units() {
+        let font = font();
+        let text = MCText::new()
+            .span("A")
+            .then_sprite(Sprite::block("block/stone"))
+            .then("B")
+            .build();
+        let layout = font.layout(&text, &LayoutOptions::default());
+        let xs: Vec<f32> = layout.glyphs.iter().map(|g| g.x).collect();
+        assert_eq!(xs, [0.0, 6.0, 14.0]);
+        assert_eq!(layout.width, 20.0);
+    }
+
+    #[test]
+    fn sprites_draw_as_eight_unit_squares_rising_one_unit() {
+        let font = font();
+        let stone = Sprite::block("block/stone");
+        let image = render(
+            &font,
+            &MCText::new().sprite(stone.clone()).build(),
+            0,
+            false,
+        );
+        assert_eq!((image.width, image.height), (8, 10));
+        let texture = font.sprite_image(&stone, 0);
+        for y in 0..8 {
+            for x in 0..8 {
+                assert_eq!(
+                    image_pixel(&image, x, y),
+                    texture.pixel(2 * x + 1, 2 * y + 1)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn text_color_tints_sprites() {
+        let font = font();
+        let stone = Sprite::block("block/stone");
+        let image = render(
+            &font,
+            &MCText::new()
+                .sprite(stone.clone())
+                .color(NamedColor::Red)
+                .build(),
+            0,
+            false,
+        );
+        let texel = font.sprite_image(&stone, 0).pixel(1, 1);
+        let (r, g, b) = NamedColor::Red.rgb();
+        let tint = |channel: u8, color: u8| (u16::from(channel) * u16::from(color) / 255) as u8;
+        assert_eq!(
+            image_pixel(&image, 0, 0),
+            [
+                tint(texel[0], r),
+                tint(texel[1], g),
+                tint(texel[2], b),
+                texel[3]
+            ]
+        );
+    }
+
+    #[test]
+    fn the_tick_picks_the_animation_frame() {
+        let font = font();
+        let water = MCText::new()
+            .sprite(Sprite::block("block/water_still"))
+            .build();
+        assert_ne!(
+            render(&font, &water, 0, true).pixels,
+            render(&font, &water, 2, true).pixels
+        );
+        assert_eq!(
+            render(&font, &water, 0, true).pixels,
+            render(&font, &water, 64, true).pixels
+        );
+    }
+
+    #[test]
+    fn animation_period_covers_every_sprite() {
+        let font = font();
+        let text = MCText::new()
+            .sprite(Sprite::block("block/water_still"))
+            .then_sprite(Sprite::block("block/fire_0"))
+            .then_sprite(Sprite::block("block/stone"))
+            .build();
+        let layout = font.layout(&text, &LayoutOptions::default());
+        assert_eq!(font.animation_period(&layout), 64);
+        let plain = font.layout(&MCText::parse("still"), &LayoutOptions::default());
+        assert_eq!(font.animation_period(&plain), 1);
     }
 }

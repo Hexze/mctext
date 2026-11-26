@@ -2,14 +2,18 @@ use std::ops::Range;
 
 use super::Font;
 use super::glyph::GlyphImage;
-use super::layout::{PlacedGlyph, TextLayout};
+use super::layout::{PlacedGlyph, SPRITE_SIZE, TextLayout};
 use crate::color::TextColor;
+use crate::sprite::Sprite;
 
 const RGBA: usize = 4;
 const OPAQUE: u8 = u8::MAX;
 const ITALIC_SHEAR_AT_TOP: f32 = 1.0;
 const ITALIC_SHEAR_PER_UNIT: f32 = 0.25;
 const AREA_SAMPLES_PER_AXIS: u32 = 4;
+/// Sprites sit with their top one unit above the line, so their bottom meets the baseline.
+const SPRITE_TOP: f32 = -1.0;
+const SPRITE_SHADOW_OFFSET: f32 = 1.0;
 const PIXEL_CENTER: f32 = 0.5;
 
 /// How each output pixel takes its color from the glyphs.
@@ -29,6 +33,8 @@ pub struct RenderOptions {
     pub scale: f32,
     pub shadow: bool,
     pub sampling: Sampling,
+    /// Game tick of animated sprites; 20 ticks make a second.
+    pub tick: u32,
 }
 
 /// A transparent RGBA image holding one rendered layout.
@@ -87,6 +93,7 @@ impl Default for RenderOptions {
             scale: 1.0,
             shadow: true,
             sampling: Sampling::Nearest,
+            tick: 0,
         }
     }
 }
@@ -147,7 +154,7 @@ impl Font {
         options: &RenderOptions,
     ) {
         let origin = Origin { x, y };
-        for quad in self.quads(layout, options.shadow) {
+        for quad in self.quads(layout, options.shadow, options.tick) {
             draw_quad(canvas, &quad, origin, options);
         }
     }
@@ -179,13 +186,24 @@ impl Font {
 
     /// The area `layout` draws on, or `None` when it draws nothing.
     pub fn bounds(&self, layout: &TextLayout, shadow: bool) -> Option<Bounds> {
-        self.quads(layout, shadow)
+        self.quads(layout, shadow, 0)
             .iter()
             .map(Quad::bounds)
             .reduce(Bounds::union)
     }
 
-    fn quads<'a>(&'a self, layout: &TextLayout, shadow: bool) -> Vec<Quad<'a>> {
+    /// Ticks before every sprite in `layout` is back where it started; 1 when nothing animates.
+    pub fn animation_period(&self, layout: &TextLayout) -> u32 {
+        layout
+            .glyphs
+            .iter()
+            .filter_map(|placed| placed.sprite.as_ref())
+            .map(|sprite| u64::from(self.sprite_period(sprite)))
+            .fold(1, least_common_multiple)
+            .min(u64::from(u32::MAX)) as u32
+    }
+
+    fn quads<'a>(&'a self, layout: &TextLayout, shadow: bool, tick: u32) -> Vec<Quad<'a>> {
         let passes: &[Pass] = if shadow {
             &[Pass::Shadow, Pass::Main]
         } else {
@@ -207,10 +225,34 @@ impl Font {
                 });
             }
             for placed in &layout.glyphs {
-                self.push_glyph_quads(placed, pass, &mut quads);
+                match &placed.sprite {
+                    Some(sprite) => quads.push(self.sprite_quad(placed, sprite, pass, tick)),
+                    None => self.push_glyph_quads(placed, pass, &mut quads),
+                }
             }
         }
         quads
+    }
+
+    /// Sprites ignore bold and italic and take the text color as a tint, as in the game.
+    fn sprite_quad<'a>(
+        &'a self,
+        placed: &PlacedGlyph,
+        sprite: &Sprite,
+        pass: Pass,
+        tick: u32,
+    ) -> Quad<'a> {
+        let offset = pass.offset(SPRITE_SHADOW_OFFSET);
+        Quad {
+            left: placed.x + offset,
+            top: placed.y + SPRITE_TOP + offset,
+            width: SPRITE_SIZE,
+            height: SPRITE_SIZE,
+            shear_top: 0.0,
+            shear_bottom: 0.0,
+            color: pass.color(placed.color),
+            image: Some(self.sprite_image(sprite, tick)),
+        }
     }
 
     fn push_glyph_quads<'a>(&'a self, placed: &PlacedGlyph, pass: Pass, quads: &mut Vec<Quad<'a>>) {
@@ -428,4 +470,14 @@ fn average(samples: impl Iterator<Item = [u8; 4]>, total: usize) -> Option<([u8;
     }
     let color = premultiplied.map(|sum| (sum / alpha_sum).round() as u8);
     Some((color, alpha_sum / (255.0 * total as f32)))
+}
+
+fn least_common_multiple(a: u64, b: u64) -> u64 {
+    let greatest_common_divisor = |mut a: u64, mut b: u64| {
+        while b != 0 {
+            (a, b) = (b, a % b);
+        }
+        a
+    };
+    a / greatest_common_divisor(a, b) * b
 }
