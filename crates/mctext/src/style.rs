@@ -50,22 +50,6 @@ impl Style {
         }
     }
 
-    pub fn code(&self) -> Option<char> {
-        if self.bold {
-            Some('l')
-        } else if self.italic {
-            Some('o')
-        } else if self.underlined {
-            Some('n')
-        } else if self.strikethrough {
-            Some('m')
-        } else if self.obfuscated {
-            Some('k')
-        } else {
-            None
-        }
-    }
-
     pub fn codes(&self) -> impl Iterator<Item = char> {
         [
             (self.bold, 'l'),

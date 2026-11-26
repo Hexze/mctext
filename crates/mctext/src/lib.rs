@@ -25,7 +25,9 @@ pub use fonts::{ENCHANTING_REGULAR, ILLAGER_REGULAR};
 
 pub use json::{ParseError, to_json, try_parse_json_component};
 pub use style::Style;
-pub use text::{FORMAT_SIGN, MCText, Span, SpanBuilder, count_visible_chars, strip_codes};
+pub use text::{
+    FORMAT_SIGN, LegacyError, MCText, Span, SpanBuilder, count_visible_chars, strip_codes,
+};
 
 #[cfg(feature = "render")]
 pub use layout::{LayoutEngine, LayoutOptions, PositionedGlyph, TextAlign, TextLayout};

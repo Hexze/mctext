@@ -51,7 +51,7 @@ for span in text.spans():
 | `span(text)` | Start building a span, returns SpanBuilder |
 | `spans()` | Get list of text spans |
 | `plain_text()` | Get text without formatting |
-| `to_legacy()` | Convert to legacy `§` format |
+| `to_legacy()` | Convert to legacy `§` format (raises `ValueError` for hex colors) |
 | `to_json()` | Convert to JSON chat component |
 
 ### SpanBuilder

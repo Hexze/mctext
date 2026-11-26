@@ -105,7 +105,7 @@ The main class for working with formatted Minecraft text.
 | `span(text)` | Start building a span, returns SpanBuilder |
 | `spans()` | Get array of text spans |
 | `plainText()` | Get text without formatting |
-| `toLegacy()` | Convert to legacy `§` format |
+| `toLegacy()` | Convert to legacy `§` format (throws for hex colors) |
 | `toJson()` | Convert to JSON chat component |
 
 ### SpanBuilder

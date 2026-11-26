@@ -1,3 +1,4 @@
+use std::fmt;
 use std::ops::{Add, AddAssign};
 
 use crate::color::{NamedColor, TextColor};
@@ -7,6 +8,23 @@ use crate::style::{RESET_CODE, Style, is_reset_code};
 use serde::{Deserialize, Serialize};
 
 pub const FORMAT_SIGN: char = '\u{00A7}';
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LegacyError {
+    RgbColor(TextColor),
+}
+
+impl fmt::Display for LegacyError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            LegacyError::RgbColor(color) => {
+                write!(f, "{} has no legacy formatting code", color.to_hex())
+            }
+        }
+    }
+}
+
+impl std::error::Error for LegacyError {}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
@@ -206,13 +224,13 @@ impl MCText {
         self.spans.iter().map(|s| s.text.as_str()).collect()
     }
 
-    pub fn to_legacy(&self) -> String {
+    pub fn to_legacy(&self) -> Result<String, LegacyError> {
         let mut result = String::new();
         let mut active_color: Option<NamedColor> = None;
         let mut active_style = Style::default();
 
         for span in self.spans.iter().filter(|span| !span.is_empty()) {
-            let color = span.color.map(TextColor::to_named);
+            let color = span.color.map(legacy_color).transpose()?;
             let loses_formatting = active_style.merge(&span.style) != span.style;
 
             if color != active_color || loses_formatting {
@@ -230,7 +248,14 @@ impl MCText {
             result.push_str(&span.text);
         }
 
-        result
+        Ok(result)
+    }
+}
+
+fn legacy_color(color: TextColor) -> Result<NamedColor, LegacyError> {
+    match color {
+        TextColor::Named(named) => Ok(named),
+        TextColor::Rgb { .. } => Err(LegacyError::RgbColor(color)),
     }
 }
 

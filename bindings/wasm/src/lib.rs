@@ -107,8 +107,10 @@ impl MCText {
     }
 
     #[wasm_bindgen(js_name = toLegacy)]
-    pub fn to_legacy(&self) -> String {
-        self.inner.to_legacy()
+    pub fn to_legacy(&self) -> Result<String, JsError> {
+        self.inner
+            .to_legacy()
+            .map_err(|e| JsError::new(&e.to_string()))
     }
 
     #[wasm_bindgen(js_name = toJson)]

@@ -183,21 +183,6 @@ impl NamedColor {
             .find(|d| d.name == lookup)
             .map(|d| d.color)
     }
-
-    pub fn nearest(r: u8, g: u8, b: u8) -> NamedColor {
-        let distance = |data: &ColorData| {
-            let (cr, cg, cb) = data.rgb;
-            let dr = i32::from(r) - i32::from(cr);
-            let dg = i32::from(g) - i32::from(cg);
-            let db = i32::from(b) - i32::from(cb);
-            dr * dr + dg * dg + db * db
-        };
-        COLOR_TABLE
-            .iter()
-            .min_by_key(|data| distance(data))
-            .map(|data| data.color)
-            .expect("color table is not empty")
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -211,13 +196,6 @@ impl TextColor {
         match self {
             TextColor::Named(named) => named.rgb(),
             TextColor::Rgb { r, g, b } => (r, g, b),
-        }
-    }
-
-    pub fn to_named(self) -> NamedColor {
-        match self {
-            TextColor::Named(named) => named,
-            TextColor::Rgb { r, g, b } => NamedColor::nearest(r, g, b),
         }
     }
 

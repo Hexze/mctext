@@ -175,8 +175,10 @@ impl MCText {
         self.inner.plain_text()
     }
 
-    fn to_legacy(&self) -> String {
-        self.inner.to_legacy()
+    fn to_legacy(&self) -> PyResult<String> {
+        self.inner
+            .to_legacy()
+            .map_err(|e| pyo3::exceptions::PyValueError::new_err(e.to_string()))
     }
 
     fn to_json(&self) -> String {

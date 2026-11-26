@@ -1,4 +1,6 @@
-use mctext::{MCText, NamedColor, Style, TextColor, to_json, try_parse_json_component};
+use mctext::{
+    LegacyError, MCText, NamedColor, Style, TextColor, to_json, try_parse_json_component,
+};
 
 type StyledChar = (char, Option<TextColor>, Style);
 
@@ -10,7 +12,7 @@ fn styled_chars(text: &MCText) -> Vec<StyledChar> {
 }
 
 fn assert_legacy_round_trip(text: &MCText) {
-    let legacy = text.to_legacy();
+    let legacy = text.to_legacy().expect("text uses only named colors");
     let reparsed = MCText::parse(&legacy);
     assert_eq!(
         styled_chars(&reparsed),
@@ -60,13 +62,14 @@ fn legacy_clears_style_when_dropping_to_plain() {
 }
 
 #[test]
-fn legacy_approximates_rgb_with_nearest_named_color() {
-    let text = MCText::new().span("x").color((250, 80, 80)).build();
-    let reparsed = MCText::parse(&text.to_legacy());
-    assert_eq!(
-        reparsed.spans()[0].color,
-        Some(TextColor::Named(NamedColor::Red))
-    );
+fn legacy_rejects_rgb_colors() {
+    let color = TextColor::Rgb {
+        r: 250,
+        g: 80,
+        b: 80,
+    };
+    let text = MCText::new().span("x").color(color).build();
+    assert_eq!(text.to_legacy(), Err(LegacyError::RgbColor(color)));
 }
 
 #[test]
