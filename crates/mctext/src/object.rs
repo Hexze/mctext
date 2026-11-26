@@ -5,14 +5,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::identifier::qualify;
 
-/// The character an inline object occupies in text, as in the game.
 pub const OBJECT_PLACEHOLDER: char = '\u{FFFC}';
 pub const BLOCKS_ATLAS: &str = "minecraft:blocks";
 
 const UUID_HEX_DIGITS: usize = 32;
 const UUID_GROUPS: [usize; 5] = [8, 4, 4, 4, 12];
 
-/// Something drawn inline in text in place of characters: an `{"object": ...}` component.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub enum TextObject {
@@ -20,7 +18,6 @@ pub enum TextObject {
     PlayerHead(PlayerHead),
 }
 
-/// A texture from an atlas, from an `{"object": "atlas"}` component.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub struct Sprite {
@@ -28,25 +25,19 @@ pub struct Sprite {
     pub sprite: String,
 }
 
-/// A player's face, from an `{"object": "player"}` component.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub struct PlayerHead {
     pub profile: PlayerProfile,
-    /// Whether the skin's outer hat layer is drawn over the face.
     pub hat: bool,
 }
 
-/// Who a player head shows. Any field may be missing, as in the game's partial profiles.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub struct PlayerProfile {
     pub name: Option<String>,
     pub id: Option<Uuid>,
-    /// Signed profile properties, such as the `textures` property naming the skin's URL.
     pub properties: Vec<ProfileProperty>,
-    /// A texture in the resource pack used as the skin, such as
-    /// `minecraft:entity/player/wide/steve`.
     pub texture: Option<String>,
 }
 
@@ -98,14 +89,12 @@ impl Sprite {
         }
     }
 
-    /// A sprite from the blocks atlas, the one the game uses when none is named.
     pub fn block(sprite: &str) -> Self {
         Self::new(BLOCKS_ATLAS, sprite)
     }
 }
 
 impl PlayerHead {
-    /// The head of the player called `name`, with its hat layer.
     pub fn named(name: &str) -> Self {
         Self {
             profile: PlayerProfile::named(name),
@@ -122,8 +111,6 @@ impl PlayerProfile {
         }
     }
 
-    /// The profile `player` identifies: a UUID when it is one, else a player name, as commands
-    /// accept either.
     pub fn from_name_or_id(player: &str) -> Self {
         match Uuid::parse(player) {
             Some(id) => Self {
@@ -136,7 +123,6 @@ impl PlayerProfile {
 }
 
 impl Uuid {
-    /// A UUID written as 32 hex digits, with or without the usual hyphens.
     pub fn parse(text: &str) -> Option<Self> {
         let digits: String = if text.contains('-') {
             let groups: Vec<&str> = text.split('-').collect();
@@ -151,7 +137,6 @@ impl Uuid {
         u128::from_str_radix(&digits, 16).ok().map(Uuid)
     }
 
-    /// The four signed integers the game writes a UUID as, most significant first.
     pub fn to_int_array(self) -> [i32; 4] {
         std::array::from_fn(|index| (self.0 >> (96 - 32 * index)) as u32 as i32)
     }

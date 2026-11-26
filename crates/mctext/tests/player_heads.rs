@@ -109,7 +109,6 @@ mod rendering {
         Font::modern().unwrap()
     }
 
-    /// The 8×8 face a head draws, at scale 1 without a shadow.
     fn face(font: &Font, head: PlayerHead, skins: Option<&Skins>) -> Vec<[u8; 4]> {
         let layout = font.layout(
             &MCText::new().player_head(head).build(),
@@ -150,7 +149,6 @@ mod rendering {
         }
     }
 
-    /// A pre-1.8 64×32 skin whose whole hat area is opaque black, like Notch's.
     fn old_skin_with_solid_hat_area(face: [u8; 4]) -> Vec<u8> {
         let mut pixels = vec![0u8; 64 * 32 * 4];
         for y in 0..32 {
@@ -166,7 +164,6 @@ mod rendering {
         encode_png(64, 32, &pixels)
     }
 
-    /// A 64×64 skin with a solid face, and a hat layer when given.
     fn skin(face: [u8; 4], hat: Option<[u8; 4]>) -> Vec<u8> {
         let mut pixels = vec![0u8; 64 * 64 * 4];
         let mut fill = |left: usize, color: [u8; 4]| {

@@ -16,6 +16,10 @@ pub enum AssetError {
     UnsupportedProvider(String),
 }
 
+pub struct Pack {
+    files: HashMap<String, Vec<u8>>,
+}
+
 impl fmt::Display for AssetError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -33,11 +37,6 @@ impl fmt::Display for AssetError {
 
 impl std::error::Error for AssetError {}
 
-/// The files of a resource pack, keyed by their path inside it (`assets/<namespace>/...`).
-pub struct Pack {
-    files: HashMap<String, Vec<u8>>,
-}
-
 impl Pack {
     pub fn from_zip(bytes: &[u8]) -> Result<Self, AssetError> {
         Ok(Self {
@@ -45,14 +44,11 @@ impl Pack {
         })
     }
 
-    /// This pack with `top` laid over it: files in both come from `top`, as when a resource
-    /// pack is placed above another.
     pub fn with_layer(mut self, top: Pack) -> Self {
         self.files.extend(top.files);
         self
     }
 
-    /// Paths of every file in the pack.
     pub(crate) fn paths(&self) -> impl Iterator<Item = &str> {
         self.files.keys().map(String::as_str)
     }
@@ -65,7 +61,6 @@ impl Pack {
     }
 }
 
-/// Where a resource location such as `minecraft:font/ascii.png` lives inside a pack.
 pub(crate) fn resource_path(id: &str, folder: &str, suffix: &str) -> String {
     let (namespace, path) = identifier::split(id);
     format!("assets/{namespace}/{folder}/{path}{suffix}")

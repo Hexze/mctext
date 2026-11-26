@@ -7,8 +7,6 @@ const ROW_BITS: u32 = 32;
 const HEX_DIGITS_PER_COLUMN: usize = 4;
 const VALID_DIGIT_COUNTS: [usize; 4] = [32, 64, 96, 128];
 
-/// A GNU Unifont glyph: sixteen rows left-aligned in the high bits of each `u32`, and the
-/// columns it spans when laid out.
 pub(crate) struct UnihexGlyph {
     rows: [u32; Self::HEIGHT as usize],
     left: u32,
@@ -40,7 +38,6 @@ impl UnihexGlyph {
     }
 }
 
-/// Every glyph in the `.hex` files at the root of a unifont zip.
 pub(crate) fn load(
     archive: &[u8],
     path: &str,
@@ -90,8 +87,6 @@ fn parse_line(line: &str, overrides: &[SizeOverride]) -> Option<(char, UnihexGly
     Some((character, UnihexGlyph { rows, left, right }))
 }
 
-/// The leftmost and rightmost columns with any pixel, or the full width plus one for an empty
-/// glyph, as the game measures it.
 fn drawn_columns(rows: &[u32], bit_width: u32) -> (u32, u32) {
     let mask = rows.iter().fold(0, |mask, row| mask | row);
     if mask == 0 {

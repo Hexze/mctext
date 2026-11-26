@@ -6,9 +6,7 @@ use crate::object::TextObject;
 use crate::style::Style;
 use crate::text::MCText;
 
-/// Height of one line of text, in text units.
 pub const LINE_HEIGHT: f32 = 9.0;
-/// Width and height of an inline object, in text units.
 pub const SPRITE_SIZE: f32 = 8.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -21,17 +19,12 @@ pub enum TextAlign {
 
 #[derive(Debug, Clone)]
 pub struct LayoutOptions {
-    /// Wrap lines wider than this, in text units.
     pub max_width: Option<f32>,
-    /// Alignment of each line within the widest one.
     pub align: TextAlign,
-    /// Color of spans that set none.
     pub color: TextColor,
-    /// Picks the characters obfuscated text turns into; change it to animate.
     pub obfuscation_seed: u64,
 }
 
-/// A character or inline object placed at `x`, with `y` at the top of its line.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlacedGlyph {
     pub character: char,
@@ -43,7 +36,6 @@ pub struct PlacedGlyph {
     pub italic: bool,
 }
 
-/// An underline or strikethrough segment.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlacedEffect {
     pub left: f32,
@@ -54,12 +46,10 @@ pub struct PlacedEffect {
     pub shadow_offset: f32,
 }
 
-/// Text placed in text units, with the origin at the top left of the first line.
 #[derive(Debug, Clone, Default)]
 pub struct TextLayout {
     pub glyphs: Vec<PlacedGlyph>,
     pub effects: Vec<PlacedEffect>,
-    /// Width of the widest line, as the game measures it.
     pub width: f32,
     pub height: f32,
 }
@@ -105,7 +95,6 @@ impl Font {
         layout
     }
 
-    /// Width and height of `text` in text units, as the game measures it.
     pub fn measure(&self, text: &MCText) -> (f32, f32) {
         let layout = self.layout(text, &LayoutOptions::default());
         (layout.width, layout.height)
@@ -130,8 +119,6 @@ impl Font {
             .collect()
     }
 
-    /// The glyph laid out for `styled`; an inline object takes a fixed square drawn at render
-    /// time.
     fn styled_glyph(&self, styled: &StyledChar) -> Glyph<'_> {
         match styled.object {
             Some(_) => Glyph::space(SPRITE_SIZE),
@@ -148,8 +135,6 @@ impl Font {
         line.iter().map(|styled| self.advance(styled)).sum()
     }
 
-    /// Splits `line` at its last space before `max_width`, or mid-word when a word alone is
-    /// too wide. The space a line breaks at is dropped.
     fn wrap<'a, 'text>(
         &self,
         mut line: &'a [StyledChar<'text>],

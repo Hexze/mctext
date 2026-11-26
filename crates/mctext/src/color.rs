@@ -1,36 +1,6 @@
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
-pub enum NamedColor {
-    Black,
-    DarkBlue,
-    DarkGreen,
-    DarkAqua,
-    DarkRed,
-    DarkPurple,
-    Gold,
-    Gray,
-    DarkGray,
-    Blue,
-    Green,
-    Aqua,
-    Red,
-    LightPurple,
-    Yellow,
-    #[default]
-    White,
-}
-
-struct ColorData {
-    color: NamedColor,
-    code: char,
-    name: &'static str,
-    rgb: (u8, u8, u8),
-}
-
 const COLOR_TABLE: [ColorData; 16] = [
     ColorData {
         color: NamedColor::Black,
@@ -130,6 +100,36 @@ const COLOR_TABLE: [ColorData; 16] = [
     },
 ];
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
+pub enum NamedColor {
+    Black,
+    DarkBlue,
+    DarkGreen,
+    DarkAqua,
+    DarkRed,
+    DarkPurple,
+    Gold,
+    Gray,
+    DarkGray,
+    Blue,
+    Green,
+    Aqua,
+    Red,
+    LightPurple,
+    Yellow,
+    #[default]
+    White,
+}
+
+struct ColorData {
+    color: NamedColor,
+    code: char,
+    name: &'static str,
+    rgb: (u8, u8, u8),
+}
+
 impl NamedColor {
     pub const ALL: [NamedColor; 16] = [
         NamedColor::Black,
@@ -199,7 +199,6 @@ impl TextColor {
         }
     }
 
-    /// The color the game draws this color's text shadow in: a quarter of each channel.
     pub fn shadow_rgb(self) -> (u8, u8, u8) {
         let (r, g, b) = self.rgb();
         (r / 4, g / 4, b / 4)

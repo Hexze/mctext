@@ -1,12 +1,9 @@
 use std::collections::HashMap;
 
-/// Characters grouped by width, so obfuscated text can swap each character for a random one
-/// that takes the same space, as the game does.
 pub(crate) struct ObfuscationTable {
     by_width: HashMap<u32, Vec<char>>,
 }
 
-/// SplitMix64: small, fast, and deterministic for a given seed, so a frame can be redrawn.
 pub(crate) struct Random {
     state: u64,
 }

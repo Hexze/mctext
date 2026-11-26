@@ -70,12 +70,9 @@ const LEGACY_RULES: DrawRules = DrawRules {
     effect_shadow_offset: Some(1.0),
 };
 
-/// The game's font options that switch providers on and off.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct FontOptions {
-    /// "Force Uniform": draw everything with GNU Unifont.
     pub uniform: bool,
-    /// "Japanese Glyph Variants".
     pub japanese_variants: bool,
 }
 
@@ -86,17 +83,13 @@ pub struct Font {
     obfuscation: OnceLock<ObfuscationTable>,
 }
 
-/// How a font version draws what is not a glyph.
 pub(crate) struct DrawRules {
-    /// How far bold glyphs are stretched past each edge.
     pub bold_thickening: f32,
     pub strikethrough: EffectLine,
     pub underline: EffectLine,
-    /// The shadow offset of underlines and strikethroughs, or `None` to use the glyph's.
     pub effect_shadow_offset: Option<f32>,
 }
 
-/// A horizontal line drawn under each character, from `lead` units before it to its advance.
 pub(crate) struct EffectLine {
     pub top: f32,
     pub bottom: f32,
@@ -110,15 +103,11 @@ enum FontSource {
 }
 
 impl Font {
-    /// The latest Minecraft release's default font, from the bundled assets, with the bundled
-    /// block and item sprites when the `sprites` feature is on.
     #[cfg(feature = "modern")]
     pub fn modern() -> Result<Self, AssetError> {
         Self::modern_with(DEFAULT_FONT, FontOptions::default())
     }
 
-    /// One of the latest release's bundled fonts, such as [`ALT_FONT`], with the game's font
-    /// options.
     #[cfg(feature = "modern")]
     pub fn modern_with(id: &str, options: FontOptions) -> Result<Self, AssetError> {
         let pack = Pack::from_zip(MODERN_PACK)?;
@@ -127,7 +116,6 @@ impl Font {
         Self::from_pack(&pack, id, options)
     }
 
-    /// Minecraft 1.8.9's font, from the bundled assets.
     #[cfg(feature = "legacy")]
     pub fn legacy() -> Result<Self, AssetError> {
         let font = LegacyFont::load(&Pack::from_zip(LEGACY_PACK)?)?;
@@ -138,8 +126,6 @@ impl Font {
         ))
     }
 
-    /// A font defined by a resource pack, read the way current Minecraft versions read it, with
-    /// the sprites of the pack's atlases.
     pub fn from_pack(pack: &Pack, id: &str, options: FontOptions) -> Result<Self, AssetError> {
         let font = ModernFont::load(pack, id, options)?;
         Ok(Self::with_source(
@@ -162,19 +148,16 @@ impl Font {
         }
     }
 
-    /// Every sprite this font can draw inline.
     pub fn sprites(&self) -> impl Iterator<Item = &Sprite> {
         self.sprites.sprites()
     }
 
-    /// `sprite` as it looks at game tick `tick`, or the missing texture when no atlas has it.
     pub fn sprite_image(&self, sprite: &Sprite, tick: u32) -> GlyphImage<'_> {
         self.sprites
             .frame(sprite, tick)
             .map_or_else(GlyphImage::missing_texture, GlyphImage::from_sprite)
     }
 
-    /// Ticks before `sprite`'s animation repeats; 1 for a still texture.
     pub fn sprite_period(&self, sprite: &Sprite) -> u32 {
         self.sprites.period(sprite)
     }
@@ -195,7 +178,6 @@ impl Font {
         }
     }
 
-    /// The character obfuscated text shows in place of `character`, if the game swaps it.
     pub(crate) fn obfuscate(&self, character: char, random: &mut Random) -> char {
         if !self.is_obfuscatable(character) {
             return character;

@@ -109,10 +109,8 @@ pub struct Span {
     text: String,
     color: Option<Color>,
     style: Style,
-    /// `(atlas, sprite)` for an inline sprite.
     #[pyo3(get)]
     sprite: Option<(String, String)>,
-    /// The player's name, or else their UUID, for an inline player head.
     #[pyo3(get)]
     player: Option<String>,
 }
@@ -236,7 +234,6 @@ impl MCText {
         }
     }
 
-    /// Starts a span drawing a texture from an atlas.
     #[pyo3(signature = (sprite, atlas = BLOCKS_ATLAS))]
     fn sprite(slf: PyRef<'_, Self>, sprite: &str, atlas: &str) -> SpanBuilder {
         SpanBuilder {
@@ -244,7 +241,6 @@ impl MCText {
         }
     }
 
-    /// Starts a span drawing the face of the player with this name or UUID.
     #[pyo3(signature = (player, hat = true))]
     fn player_head(slf: PyRef<'_, Self>, player: &str, hat: bool) -> SpanBuilder {
         SpanBuilder {
@@ -360,7 +356,6 @@ mod rendering {
         inner: RustFont,
     }
 
-    /// Player skins for heads, by name or UUID; reuse one across renders.
     #[pyclass]
     #[derive(Default)]
     pub struct Skins {
@@ -395,13 +390,10 @@ mod rendering {
             load(RustFont::legacy())
         }
 
-        /// Width and height in text units, as the game measures them.
         fn measure(&self, text: &MCText) -> (f32, f32) {
             self.inner.measure(&text.inner)
         }
 
-        /// Game ticks before every sprite in `text` is back where it started; 1 when nothing
-        /// animates. Render ticks 0 up to this for one loop of an animation.
         fn animation_period(&self, text: &MCText) -> u32 {
             let layout = self.inner.layout(&text.inner, &LayoutOptions::default());
             self.inner.animation_period(&layout)
@@ -456,7 +448,6 @@ mod rendering {
             Self::default()
         }
 
-        /// Adds a skin PNG for the player with this name or UUID.
         fn add(&mut self, player: &str, png: &[u8]) -> PyResult<()> {
             let added = match Uuid::parse(player) {
                 Some(id) => self.inner.insert_id(id, png),
@@ -468,7 +459,6 @@ mod rendering {
 
     #[pymethods]
     impl RenderResult {
-        /// RGBA pixels, row by row from the top left.
         #[getter]
         fn data(&self) -> &[u8] {
             &self.data

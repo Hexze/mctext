@@ -172,14 +172,12 @@ impl MCText {
         }
     }
 
-    /// Starts a span drawing a texture from an atlas, `minecraft:blocks` unless named.
     pub fn sprite(self, sprite: &str, atlas: Option<String>) -> SpanBuilder {
         SpanBuilder {
             inner: Some(self.inner.sprite(atlas_sprite(sprite, atlas))),
         }
     }
 
-    /// Starts a span drawing the face of the player with this name or UUID.
     #[wasm_bindgen(js_name = playerHead)]
     pub fn player_head(self, player: &str, hat: Option<bool>) -> SpanBuilder {
         SpanBuilder {
@@ -420,7 +418,6 @@ export interface Size {
 
     #[wasm_bindgen]
     impl Font {
-        /// Options: `{ id?: string, uniform?: boolean, japaneseVariants?: boolean }`.
         #[cfg(feature = "modern")]
         pub fn modern(options: Option<FontOptionsArg>) -> Result<Font, JsError> {
             let options: ModernFontOptions = from_optional(options)?;
@@ -437,7 +434,6 @@ export interface Size {
             load(RustFont::legacy())
         }
 
-        /// Width and height in text units, as the game measures them.
         pub fn measure(&self, text: &MCText) -> Result<SizeArg, JsError> {
             let (width, height) = self.inner.measure(&text.inner);
             serde_wasm_bindgen::to_value(&Size { width, height })
@@ -445,16 +441,12 @@ export interface Size {
                 .map_err(|e| JsError::new(&e.to_string()))
         }
 
-        /// Game ticks before every sprite in `text` is back where it started; 1 when nothing
-        /// animates. Render ticks 0 up to this for one loop of an animation.
         #[wasm_bindgen(js_name = animationPeriod)]
         pub fn animation_period(&self, text: &MCText) -> u32 {
             let layout = self.inner.layout(&text.inner, &LayoutOptions::default());
             self.inner.animation_period(&layout)
         }
 
-        /// Options: `{ scale?, shadow?, maxWidth?, align?: "left" | "center" | "right",
-        /// sampling?: "nearest" | "area", seed?, tick? }`.
         pub fn render(
             &self,
             text: &MCText,
@@ -463,7 +455,6 @@ export interface Size {
             self.render_frame(text, options, None)
         }
 
-        /// `render`, drawing player heads with these skins.
         #[wasm_bindgen(js_name = renderWithSkins)]
         pub fn render_with_skins(
             &self,
@@ -506,7 +497,6 @@ export interface Size {
         }
     }
 
-    /// Player skins for heads, by name or UUID; reuse one across renders.
     #[wasm_bindgen]
     #[derive(Default)]
     pub struct Skins {
@@ -520,7 +510,6 @@ export interface Size {
             Skins::default()
         }
 
-        /// Adds a skin PNG for the player with this name or UUID.
         pub fn add(&mut self, player: &str, png: &[u8]) -> Result<(), JsError> {
             let added = match Uuid::parse(player) {
                 Some(id) => self.inner.insert_id(id, png),
@@ -542,7 +531,6 @@ export interface Size {
             self.height
         }
 
-        /// RGBA pixels, row by row from the top left.
         #[wasm_bindgen(getter)]
         pub fn data(&self) -> Vec<u8> {
             self.data.clone()

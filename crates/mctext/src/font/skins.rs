@@ -5,23 +5,18 @@ use crate::identifier;
 use crate::object::{PlayerProfile, Uuid};
 use crate::pack::{AssetError, Pack};
 
-/// Skin width that face coordinates are given in; higher-resolution skins scale them up.
 const SKIN_UNIT: u32 = 64;
 const FACE_SIZE: u32 = 8;
 const FACE_ORIGIN: (u32, u32) = (8, 8);
 const HAT_ORIGIN: (u32, u32) = (40, 8);
 const PLAYER_TEXTURES_FOLDER: &str = "textures/entity/player/";
-/// Heights of the 64-wide skins the game downloads: current skins, and pre-1.8 ones.
 const SKIN_HEIGHT: u32 = 64;
 const LEGACY_SKIN_HEIGHT: u32 = 32;
-/// Areas the game makes opaque, or clears, on a downloaded skin: x, y, width, height.
 const OPAQUE_HEAD: (u32, u32, u32, u32) = (0, 0, 32, 16);
 const LEGACY_HAT_AREA: (u32, u32, u32, u32) = (32, 0, 32, 32);
-/// A legacy skin's hat area is cleared unless some pixel in it is below this alpha.
 const SEE_THROUGH_ALPHA: u8 = 128;
 const OFFLINE_PLAYER_PREFIX: &str = "OfflinePlayer:";
 
-/// The skins the game picks from for a player whose own skin it does not have, in its order.
 const DEFAULT_SKINS: [&str; 18] = [
     "minecraft:entity/player/slim/alex",
     "minecraft:entity/player/slim/ari",
@@ -43,21 +38,17 @@ const DEFAULT_SKINS: [&str; 18] = [
     "minecraft:entity/player/wide/zuri",
 ];
 
-/// Player skins a caller supplies for heads, by player name or UUID. mctext never fetches
-/// skins itself.
 #[derive(Default)]
 pub struct Skins {
     by_name: HashMap<String, RgbaImage>,
     by_id: HashMap<Uuid, RgbaImage>,
 }
 
-/// Player textures a resource pack holds, the default skins among them.
 #[derive(Default)]
 pub(crate) struct PlayerTextures {
     by_id: HashMap<String, RgbaImage>,
 }
 
-/// The face and hat of a skin, as regions of its image.
 pub(crate) struct HeadRegions<'a> {
     pub skin: &'a RgbaImage,
     pub face: (u32, u32, u32, u32),
@@ -69,7 +60,6 @@ impl Skins {
         Self::default()
     }
 
-    /// Adds the skin of the player called `name`; names match regardless of case, as in game.
     pub fn insert_name(&mut self, name: &str, png: &[u8]) -> Result<(), AssetError> {
         let skin = decode_downloaded_skin(png, name)?;
         self.by_name.insert(name.to_lowercase(), skin);
@@ -103,8 +93,6 @@ impl PlayerTextures {
         Ok(Self { by_id })
     }
 
-    /// The skin a head shows: the component's own texture, else the caller's skin for the
-    /// player, else the game's default skin for their UUID.
     pub fn head<'a>(
         &'a self,
         profile: &PlayerProfile,
@@ -135,8 +123,6 @@ impl<'a> HeadRegions<'a> {
 }
 
 impl Uuid {
-    /// The UUID the game gives a player known only by name: version 3, from
-    /// `OfflinePlayer:<name>`.
     pub fn offline_player(name: &str) -> Self {
         let mut digest = md5::compute(format!("{OFFLINE_PLAYER_PREFIX}{name}")).0;
         digest[6] = (digest[6] & 0x0f) | 0x30;
@@ -144,15 +130,12 @@ impl Uuid {
         Uuid(u128::from_be_bytes(digest))
     }
 
-    /// Java's `UUID.hashCode`, which the game uses to pick a default skin.
     fn java_hash_code(self) -> i32 {
         let folded = (self.0 >> 64) as u64 ^ self.0 as u64;
         (folded >> 32) as i32 ^ folded as i32
     }
 }
 
-/// The default skin the game shows for `profile`, picked by its UUID; a profile with only a
-/// name uses that name's offline UUID.
 fn default_skin(profile: &PlayerProfile) -> &'static str {
     let id = profile
         .id
@@ -161,7 +144,6 @@ fn default_skin(profile: &PlayerProfile) -> &'static str {
     DEFAULT_SKINS[id.java_hash_code().rem_euclid(DEFAULT_SKINS.len() as i32) as usize]
 }
 
-/// `minecraft:entity/player/wide/steve` for `assets/minecraft/textures/entity/player/wide/steve.png`.
 fn player_texture_id(path: &str) -> Option<String> {
     let rest = path.strip_prefix("assets/")?;
     let (namespace, rest) = rest.split_once('/')?;
@@ -170,9 +152,6 @@ fn player_texture_id(path: &str) -> Option<String> {
         .then(|| format!("{namespace}:{texture}"))
 }
 
-/// A skin as the game prepares one it downloads: exactly 64×64 or 64×32, with the head made
-/// opaque, and on a 64×32 skin a hat area with no see-through pixel cleared, since such skins
-/// predate the hat layer.
 fn decode_downloaded_skin(png: &[u8], source: &str) -> Result<RgbaImage, AssetError> {
     let mut skin = RgbaImage::decode(png, source)?;
     if skin.width != SKIN_UNIT || ![SKIN_HEIGHT, LEGACY_SKIN_HEIGHT].contains(&skin.height) {
@@ -209,7 +188,6 @@ fn not_a_skin(image: &RgbaImage, source: &str) -> AssetError {
     }
 }
 
-/// A skin from a resource pack, which may be drawn at a multiple of the usual 64 wide.
 fn decode_skin(png: &[u8], source: &str) -> Result<RgbaImage, AssetError> {
     let skin = RgbaImage::decode(png, source)?;
     let square = skin.height == skin.width;

@@ -12,36 +12,26 @@ const OPAQUE: u8 = u8::MAX;
 const ITALIC_SHEAR_AT_TOP: f32 = 1.0;
 const ITALIC_SHEAR_PER_UNIT: f32 = 0.25;
 const AREA_SAMPLES_PER_AXIS: u32 = 4;
-/// Inline objects sit with their top one unit above the line, so their bottom meets the
-/// baseline.
 const OBJECT_TOP: f32 = -1.0;
 const OBJECT_SHADOW_OFFSET: f32 = 1.0;
 const PIXEL_CENTER: f32 = 0.5;
 
-/// How each output pixel takes its color from the glyphs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Sampling {
-    /// One sample at the pixel's center, as the game's GPU draws it: exact at whole-number
-    /// scales, uneven at fractional ones.
     #[default]
     Nearest,
-    /// The average of a grid of samples: smooth, even edges at any scale.
     Area,
 }
 
 #[derive(Clone, Copy)]
 pub struct RenderOptions<'a> {
-    /// Pixels per text unit; the game's GUI scale.
     pub scale: f32,
     pub shadow: bool,
     pub sampling: Sampling,
-    /// Game tick of animated sprites; 20 ticks make a second.
     pub tick: u32,
-    /// Skins for player heads; heads without one show the game's default skin.
     pub skins: Option<&'a Skins>,
 }
 
-/// A transparent RGBA image holding one rendered layout.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TextImage {
     pub width: u32,
@@ -49,14 +39,12 @@ pub struct TextImage {
     pub pixels: Vec<u8>,
 }
 
-/// An RGBA image to draw into, row by row from the top left.
 pub struct Canvas<'a> {
     pixels: &'a mut [u8],
     width: u32,
     height: u32,
 }
 
-/// The area drawn pixels cover, in text units relative to the layout's origin.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Bounds {
     pub left: f32,
@@ -65,8 +53,6 @@ pub struct Bounds {
     pub bottom: f32,
 }
 
-/// One glyph copy or effect line: a parallelogram, sheared right by `shear_top` at its top and
-/// `shear_bottom` at its bottom, filled from `image` or with solid color.
 struct Quad<'a> {
     left: f32,
     top: f32,
@@ -78,7 +64,6 @@ struct Quad<'a> {
     image: Option<GlyphImage<'a>>,
 }
 
-/// Pixel position of a layout's top left.
 #[derive(Clone, Copy)]
 struct Origin {
     x: f32,
@@ -125,7 +110,6 @@ impl<'a> Canvas<'a> {
         self.height
     }
 
-    /// Composites `color` at `alpha` over the pixel at (`x`, `y`).
     fn blend(&mut self, x: u32, y: u32, color: [u8; 3], alpha: f32) {
         let index = (y as usize * self.width as usize + x as usize) * RGBA;
         let pixel = &mut self.pixels[index..index + RGBA];
@@ -148,8 +132,6 @@ impl<'a> Canvas<'a> {
 }
 
 impl Font {
-    /// Draws `layout` with its top left at pixel (`x`, `y`) the way the game does: every shadow
-    /// first, then the text over them.
     pub fn render(
         &self,
         layout: &TextLayout,
@@ -164,8 +146,6 @@ impl Font {
         }
     }
 
-    /// Draws `layout` into a new image just large enough for its lines and everything drawn
-    /// past them: shadows, and glyphs that rise above the line.
     pub fn render_image(&self, layout: &TextLayout, options: &RenderOptions) -> TextImage {
         let line_box = Bounds {
             left: 0.0,
@@ -189,7 +169,6 @@ impl Font {
         }
     }
 
-    /// The area `layout` draws on, or `None` when it draws nothing.
     pub fn bounds(&self, layout: &TextLayout, shadow: bool) -> Option<Bounds> {
         self.quads(layout, shadow, 0, None)
             .iter()
@@ -197,7 +176,6 @@ impl Font {
             .reduce(Bounds::union)
     }
 
-    /// Ticks before every sprite in `layout` is back where it started; 1 when nothing animates.
     pub fn animation_period(&self, layout: &TextLayout) -> u32 {
         layout
             .glyphs
@@ -249,8 +227,6 @@ impl Font {
         quads
     }
 
-    /// The images an object draws, bottom first: a sprite's current frame, or a player's face
-    /// with the hat layer over it.
     fn object_images<'a>(
         &'a self,
         object: &TextObject,
@@ -321,21 +297,6 @@ impl Bounds {
     }
 }
 
-/// Inline objects ignore bold and italic and take the text color as a tint, as in the game.
-fn object_quad<'a>(placed: &PlacedGlyph, pass: Pass, image: GlyphImage<'a>) -> Quad<'a> {
-    let offset = pass.offset(OBJECT_SHADOW_OFFSET);
-    Quad {
-        left: placed.x + offset,
-        top: placed.y + OBJECT_TOP + offset,
-        width: SPRITE_SIZE,
-        height: SPRITE_SIZE,
-        shear_top: 0.0,
-        shear_bottom: 0.0,
-        color: pass.color(placed.color),
-        image: Some(image),
-    }
-}
-
 impl Pass {
     fn offset(self, shadow_offset: f32) -> f32 {
         match self {
@@ -362,7 +323,6 @@ impl Quad<'_> {
         }
     }
 
-    /// The color at a point in text units, undoing the shear the way a GPU interpolates it.
     fn sample(&self, x: f32, y: f32) -> Option<[u8; 4]> {
         let down = (y - self.top) / self.height;
         if !(0.0..1.0).contains(&down) {
@@ -378,7 +338,6 @@ impl Quad<'_> {
         self.shear_top + down * (self.shear_bottom - self.shear_top)
     }
 
-    /// The tinted color at fractions `across` and `down` of the quad, each in `0.0..1.0`.
     fn texel(&self, across: f32, down: f32) -> [u8; 4] {
         let texel = match &self.image {
             Some(image) => image.pixel(
@@ -395,6 +354,20 @@ impl Quad<'_> {
             tint(b, texel[2]),
             texel[3],
         ]
+    }
+}
+
+fn object_quad<'a>(placed: &PlacedGlyph, pass: Pass, image: GlyphImage<'a>) -> Quad<'a> {
+    let offset = pass.offset(OBJECT_SHADOW_OFFSET);
+    Quad {
+        left: placed.x + offset,
+        top: placed.y + OBJECT_TOP + offset,
+        width: SPRITE_SIZE,
+        height: SPRITE_SIZE,
+        shear_top: 0.0,
+        shear_bottom: 0.0,
+        color: pass.color(placed.color),
+        image: Some(image),
     }
 }
 
@@ -421,7 +394,6 @@ fn draw_quad(canvas: &mut Canvas, quad: &Quad, origin: Origin, options: &RenderO
     }
 }
 
-/// One sample per pixel center, with the glyph row and shear worked out once per pixel row.
 fn draw_nearest(
     canvas: &mut Canvas,
     quad: &Quad,
@@ -487,7 +459,6 @@ fn area_sample_offsets() -> Vec<(f32, f32)> {
         .collect()
 }
 
-/// Straight-alpha color and coverage of the samples that hit the quad, out of `total` taken.
 fn average(samples: impl Iterator<Item = [u8; 4]>, total: usize) -> Option<([u8; 3], f32)> {
     let mut premultiplied = [0.0f32; 3];
     let mut alpha_sum = 0.0;

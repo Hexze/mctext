@@ -10,29 +10,20 @@ const MISSING_TEXTURE_SIZE: u32 = 16;
 const MISSING_TEXTURE_MAGENTA: [u8; 4] = [0xF8, 0x00, 0xF8, 0xFF];
 const MISSING_TEXTURE_BLACK: [u8; 4] = [0x00, 0x00, 0x00, 0xFF];
 
-/// How a character is laid out, in text units: one unit is one pixel of the game's 8-unit-tall
-/// font at GUI scale 1.
 #[derive(Clone, Copy)]
 pub struct Glyph<'a> {
-    /// How far the pen moves after drawing the character.
     pub advance: f32,
-    /// The width the game reports when measuring text. Only 1.8.9 lets it differ from `advance`.
     pub measured_advance: f32,
-    /// How far right bold text draws its second copy of the glyph.
     pub bold_offset: f32,
-    /// How much further bold text moves the pen.
     pub bold_advance: f32,
-    /// How far right and down the shadow is drawn.
     pub shadow_offset: f32,
     pub image: Option<GlyphImage<'a>>,
 }
 
-/// A glyph's pixels and where they sit relative to the pen, which is at the top of the line.
 #[derive(Clone, Copy)]
 pub struct GlyphImage<'a> {
     pub left: f32,
     pub top: f32,
-    /// Text units per image pixel.
     pub scale: f32,
     pub width: u32,
     pub height: u32,
@@ -73,12 +64,10 @@ impl<'a> Glyph<'a> {
         }
     }
 
-    /// Advance including the extra width bold adds.
     pub fn styled_advance(&self, bold: bool) -> f32 {
         self.advance + if bold { self.bold_advance } else { 0.0 }
     }
 
-    /// Measured width including the extra width bold adds.
     pub fn styled_measured_advance(&self, bold: bool) -> f32 {
         self.measured_advance + if bold { self.bold_advance } else { 0.0 }
     }
@@ -135,7 +124,6 @@ impl<'a> GlyphImage<'a> {
         }
     }
 
-    /// The game's magenta and black checkerboard, shown for sprites no atlas has.
     pub(crate) fn missing_texture() -> Self {
         Self {
             left: 0.0,
@@ -147,8 +135,6 @@ impl<'a> GlyphImage<'a> {
         }
     }
 
-    /// The RGBA color of the pixel at (`x`, `y`), counted from the image's top left. Text color
-    /// multiplies it when drawn.
     pub fn pixel(&self, x: u32, y: u32) -> [u8; 4] {
         const CLEAR: [u8; 4] = [0; 4];
         const WHITE: [u8; 4] = [u8::MAX; 4];

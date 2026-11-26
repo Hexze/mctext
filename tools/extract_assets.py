@@ -54,7 +54,6 @@ class GameVersion:
         self.index = json.loads(fetch(index_url, f"{self.id}/assets.json"))["objects"]
 
     def read(self, path: str) -> bytes | None:
-        """A file from the client jar, or else from the downloaded game assets."""
         jar_path = f"assets/{path}"
         if jar_path in self.jar.namelist():
             data = self.jar.read(jar_path)
@@ -146,7 +145,6 @@ def build_sprites(game: GameVersion) -> Pack:
 
 
 def atlas_textures(game: GameVersion, source: dict) -> list[str]:
-    """Texture paths an atlas source stitches; generated sources such as trims are skipped."""
     kind = source["type"].removeprefix("minecraft:")
     if kind == "directory":
         folder = f"assets/minecraft/textures/{source['source']}/"

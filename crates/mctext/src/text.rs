@@ -1,13 +1,13 @@
 use std::fmt;
 use std::ops::{Add, AddAssign};
 
+#[cfg(feature = "serde")]
+use serde::{Deserialize, Serialize};
+
 use crate::color::{NamedColor, TextColor};
 use crate::json::{self, ParseError};
 use crate::object::{OBJECT_PLACEHOLDER, PlayerHead, Sprite, TextObject};
 use crate::style::{RESET_CODE, Style, is_reset_code};
-
-#[cfg(feature = "serde")]
-use serde::{Deserialize, Serialize};
 
 pub const FORMAT_SIGN: char = '\u{00A7}';
 
@@ -33,7 +33,6 @@ impl std::error::Error for LegacyError {}
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub struct Span {
-    /// The span's text; [`OBJECT_PLACEHOLDER`] for an inline object.
     pub text: String,
     pub color: Option<TextColor>,
     pub style: Style,
@@ -82,7 +81,6 @@ pub struct MCText {
     spans: Vec<Span>,
 }
 
-/// Builds text one span at a time; styling methods apply to the span being built.
 pub struct SpanBuilder {
     mctext: MCText,
     span: Span,
@@ -242,7 +240,6 @@ impl MCText {
         self.spans.is_empty() || self.spans.iter().all(|s| s.is_empty())
     }
 
-    /// Parses a JSON text component, as chat, signs and books store text.
     pub fn parse_json(json: &str) -> Result<Self, ParseError> {
         json::parse(json)
     }
@@ -284,33 +281,6 @@ impl MCText {
 
         Ok(result)
     }
-}
-
-fn legacy_color(color: TextColor) -> Result<NamedColor, LegacyError> {
-    match color {
-        TextColor::Named(named) => Ok(named),
-        TextColor::Rgb { .. } => Err(LegacyError::RgbColor(color)),
-    }
-}
-
-fn push_code(result: &mut String, code: char) {
-    result.push(FORMAT_SIGN);
-    result.push(code);
-}
-
-pub fn strip_codes(text: &str) -> String {
-    let mut result = String::with_capacity(text.len());
-    let mut chars = text.chars().peekable();
-
-    while let Some(ch) = chars.next() {
-        if ch == FORMAT_SIGN {
-            chars.next();
-        } else {
-            result.push(ch);
-        }
-    }
-
-    result
 }
 
 impl<'a> IntoIterator for &'a MCText {
@@ -358,6 +328,33 @@ impl IntoIterator for MCText {
     fn into_iter(self) -> Self::IntoIter {
         self.spans.into_iter()
     }
+}
+
+fn legacy_color(color: TextColor) -> Result<NamedColor, LegacyError> {
+    match color {
+        TextColor::Named(named) => Ok(named),
+        TextColor::Rgb { .. } => Err(LegacyError::RgbColor(color)),
+    }
+}
+
+fn push_code(result: &mut String, code: char) {
+    result.push(FORMAT_SIGN);
+    result.push(code);
+}
+
+pub fn strip_codes(text: &str) -> String {
+    let mut result = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+
+    while let Some(ch) = chars.next() {
+        if ch == FORMAT_SIGN {
+            chars.next();
+        } else {
+            result.push(ch);
+        }
+    }
+
+    result
 }
 
 #[cfg(test)]

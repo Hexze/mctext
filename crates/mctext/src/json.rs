@@ -1,11 +1,13 @@
+use std::fmt;
+
+use serde_json::{Map, Value};
+
 use crate::color::TextColor;
 use crate::object::{
     BLOCKS_ATLAS, PlayerHead, PlayerProfile, ProfileProperty, Sprite, TextObject, Uuid,
 };
 use crate::style::Style;
 use crate::text::{MCText, Span};
-use serde_json::{Map, Value};
-use std::fmt;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ParseError {
@@ -96,7 +98,6 @@ fn extract_spans(
     }
 }
 
-/// A component's own content, matched in the game's order: text, translation, then object.
 fn push_contents(
     obj: &Map<String, Value>,
     color: Option<TextColor>,
@@ -123,8 +124,6 @@ fn push_contents(
     }
 }
 
-/// The object an `{"object": ...}` component draws. Without an `object` key the type comes
-/// from the keys present, as in the game: `sprite` for an atlas sprite, `player` for a head.
 fn text_object(obj: &Map<String, Value>) -> Option<TextObject> {
     let kind = match obj.get("object").and_then(Value::as_str) {
         Some(kind) => kind,
@@ -176,7 +175,6 @@ fn player_profile(profile: &Map<String, Value>) -> Option<PlayerProfile> {
     })
 }
 
-/// A UUID as the game's four signed integers, or as a string.
 fn parse_uuid(value: &Value) -> Option<Uuid> {
     match value {
         Value::String(text) => Uuid::parse(text),
@@ -274,7 +272,6 @@ fn object_fields(object: &TextObject) -> Vec<String> {
     }
 }
 
-/// A profile with only a name is written as that name, the form commands usually take.
 fn profile_json(profile: &PlayerProfile) -> Value {
     let name_only = PlayerProfile {
         name: profile.name.clone(),

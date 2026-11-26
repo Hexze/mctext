@@ -12,7 +12,6 @@ pub(crate) struct RgbaImage {
 }
 
 impl RgbaImage {
-    /// Width and height from the PNG header, without decoding pixels.
     pub fn dimensions(bytes: &[u8], path: &str) -> Result<(u32, u32), AssetError> {
         let info = Decoder::new(bytes)
             .read_info()
@@ -69,8 +68,6 @@ impl RgbaImage {
         self.pixels[index] = alpha;
     }
 
-    /// Whether the pixel counts as drawn when the game measures glyph widths: its alpha, or its
-    /// luminance for images without an alpha channel.
     pub fn is_drawn(&self, x: u32, y: u32) -> bool {
         let [luminance, _, _, alpha] = self.pixel(x, y);
         if self.has_alpha {
@@ -80,8 +77,6 @@ impl RgbaImage {
         }
     }
 
-    /// One past the rightmost drawn column of the `width` × `height` cell at (`x`, `y`), or 0
-    /// when the cell is empty.
     pub fn drawn_width(&self, x: u32, y: u32, width: u32, height: u32) -> u32 {
         (0..width)
             .rev()

@@ -10,7 +10,6 @@ use crate::pack::{AssetError, Pack};
 
 const DEFAULT_FRAME_TIME: u32 = 1;
 
-/// Every sprite the pack's atlases stitch, with textures decoded on first use.
 #[derive(Default)]
 pub(crate) struct SpriteAtlases {
     sprites: HashMap<Sprite, SpriteEntry>,
@@ -23,7 +22,6 @@ struct SpriteEntry {
     texture: OnceLock<RgbaImage>,
 }
 
-/// How a texture is cut into frames and which frame shows when, as its `.mcmeta` describes.
 struct Animation {
     frame_width: u32,
     frame_height: u32,
@@ -38,7 +36,6 @@ struct Frame {
     time: u32,
 }
 
-/// One moment of a sprite: the frame showing, and the next one it is blending into.
 #[derive(Clone, Copy)]
 pub(crate) struct SpriteFrame<'a> {
     pub image: &'a RgbaImage,
@@ -73,7 +70,6 @@ impl SpriteAtlases {
         self.sprites.get(sprite).map(|entry| entry.frame(tick))
     }
 
-    /// Ticks before `sprite`'s animation repeats; 1 for a still texture.
     pub fn period(&self, sprite: &Sprite) -> u32 {
         self.sprites
             .get(sprite)
@@ -129,39 +125,10 @@ impl Animation {
         else {
             return Ok(Self::still(width, height));
         };
-        let field = |key: &str| section.get(key).and_then(Value::as_u64).map(|v| v as u32);
-        let (frame_width, frame_height) = match (field("width"), field("height")) {
-            (Some(w), Some(h)) => (w, h),
-            (Some(w), None) => (w, height),
-            (None, Some(h)) => (width, h),
-            (None, None) => (width.min(height), width.min(height)),
-        };
-        if frame_width == 0
-            || frame_height == 0
-            || width % frame_width != 0
-            || height % frame_height != 0
-        {
-            return Err(invalid(path, "frame size does not divide the texture"));
-        }
+        let (frame_width, frame_height) = frame_size(section, width, height, path)?;
         let frames_per_row = width / frame_width;
         let frame_count = frames_per_row * (height / frame_height);
-        let default_time = field("frametime").unwrap_or(DEFAULT_FRAME_TIME);
-        let frames = match section.get("frames").and_then(Value::as_array) {
-            Some(listed) => listed
-                .iter()
-                .map(|entry| parse_frame(entry, default_time))
-                .collect::<Option<Vec<_>>>()
-                .ok_or_else(|| invalid(path, "invalid animation frame"))?,
-            None => (0..frame_count)
-                .map(|index| Frame {
-                    index,
-                    time: default_time,
-                })
-                .collect(),
-        };
-        if frames.is_empty() || frames.iter().any(|f| f.index >= frame_count || f.time == 0) {
-            return Err(invalid(path, "animation frame out of range"));
-        }
+        let frames = listed_frames(section, frame_count, path)?;
         Ok(Self {
             frame_width,
             frame_height,
@@ -191,8 +158,6 @@ impl Animation {
         self.frames.iter().map(|frame| frame.time).sum()
     }
 
-    /// The frame showing at `tick`, and when interpolating, the next frame with how far the
-    /// blend into it has gone.
     fn frame_at(&self, tick: u32) -> (u32, Option<(u32, f32)>) {
         let mut elapsed = tick % self.period();
         for (position, frame) in self.frames.iter().enumerate() {
@@ -215,6 +180,59 @@ impl Animation {
     }
 }
 
+fn u32_field(section: &Map<String, Value>, key: &str) -> Option<u32> {
+    section
+        .get(key)
+        .and_then(Value::as_u64)
+        .map(|value| value as u32)
+}
+
+fn frame_size(
+    section: &Map<String, Value>,
+    width: u32,
+    height: u32,
+    path: &str,
+) -> Result<(u32, u32), AssetError> {
+    let (frame_width, frame_height) =
+        match (u32_field(section, "width"), u32_field(section, "height")) {
+            (Some(w), Some(h)) => (w, h),
+            (Some(w), None) => (w, height),
+            (None, Some(h)) => (width, h),
+            (None, None) => (width.min(height), width.min(height)),
+        };
+    let divides = |size: u32, frame: u32| frame != 0 && size % frame == 0;
+    if !divides(width, frame_width) || !divides(height, frame_height) {
+        return Err(invalid(path, "frame size does not divide the texture"));
+    }
+    Ok((frame_width, frame_height))
+}
+
+fn listed_frames(
+    section: &Map<String, Value>,
+    frame_count: u32,
+    path: &str,
+) -> Result<Vec<Frame>, AssetError> {
+    let default_time = u32_field(section, "frametime").unwrap_or(DEFAULT_FRAME_TIME);
+    let frames = match section.get("frames").and_then(Value::as_array) {
+        Some(listed) => listed
+            .iter()
+            .map(|entry| parse_frame(entry, default_time))
+            .collect::<Option<Vec<_>>>()
+            .ok_or_else(|| invalid(path, "invalid animation frame"))?,
+        None => (0..frame_count)
+            .map(|index| Frame {
+                index,
+                time: default_time,
+            })
+            .collect(),
+    };
+    let out_of_range = |frame: &Frame| frame.index >= frame_count || frame.time == 0;
+    if frames.is_empty() || frames.iter().any(out_of_range) {
+        return Err(invalid(path, "animation frame out of range"));
+    }
+    Ok(frames)
+}
+
 fn parse_frame(entry: &Value, default_time: u32) -> Option<Frame> {
     match entry {
         Value::Number(index) => Some(Frame {
@@ -232,7 +250,6 @@ fn parse_frame(entry: &Value, default_time: u32) -> Option<Frame> {
     }
 }
 
-/// `minecraft:blocks` for `assets/minecraft/atlases/blocks.json`.
 fn atlas_id(path: &str) -> Option<String> {
     let rest = path.strip_prefix("assets/")?;
     let (namespace, rest) = rest.split_once('/')?;
@@ -240,8 +257,6 @@ fn atlas_id(path: &str) -> Option<String> {
     (!name.contains('/')).then(|| format!("{namespace}:{name}"))
 }
 
-/// Sprite ids and texture paths from an atlas's `directory` and `single` sources. Sources that
-/// generate textures, such as armor trim palettes, add nothing.
 fn atlas_sources(pack: &Pack, path: &str) -> Result<Vec<(String, String)>, AssetError> {
     let definition = parse_object(pack.read(path)?, path)?;
     let sources = definition
