@@ -375,13 +375,13 @@ mod rendering {
     impl Font {
         #[cfg(feature = "modern")]
         #[staticmethod]
-        #[pyo3(signature = (id = "minecraft:default", uniform = false, japanese_variants = false))]
-        fn modern(id: &str, uniform: bool, japanese_variants: bool) -> PyResult<Self> {
+        #[pyo3(signature = (uniform = false, japanese_variants = false))]
+        fn modern(uniform: bool, japanese_variants: bool) -> PyResult<Self> {
             let options = FontOptions {
                 uniform,
                 japanese_variants,
             };
-            load(RustFont::modern_with(id, options))
+            load(RustFont::modern_with(options))
         }
 
         #[cfg(feature = "legacy")]

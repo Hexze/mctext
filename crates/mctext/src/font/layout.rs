@@ -28,10 +28,12 @@ pub struct LayoutOptions {
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlacedGlyph {
     pub character: char,
+    pub font: Option<String>,
     pub object: Option<TextObject>,
     pub x: f32,
     pub y: f32,
     pub color: TextColor,
+    pub shadow_color: Option<u32>,
     pub bold: bool,
     pub italic: bool,
 }
@@ -43,6 +45,7 @@ pub struct PlacedEffect {
     pub right: f32,
     pub bottom: f32,
     pub color: TextColor,
+    pub shadow_color: Option<u32>,
     pub shadow_offset: f32,
 }
 
@@ -57,9 +60,16 @@ pub struct TextLayout {
 #[derive(Clone, Copy)]
 struct StyledChar<'a> {
     character: char,
+    font: Option<&'a str>,
     color: TextColor,
+    shadow_color: Option<u32>,
     style: Style,
     object: Option<&'a TextObject>,
+}
+
+struct LineBreak {
+    end: usize,
+    next: usize,
 }
 
 impl Default for LayoutOptions {
@@ -106,15 +116,20 @@ impl Font {
             .iter()
             .flat_map(|span| span.text.chars().map(move |character| (span, character)))
             .filter(|&(_, character)| character == '\n' || !character.is_control())
-            .map(|(span, character)| StyledChar {
-                character: if span.style.obfuscated && span.object.is_none() {
-                    self.obfuscate(character, &mut random)
-                } else {
-                    character
-                },
-                color: span.color.unwrap_or(options.color),
-                style: span.style,
-                object: span.object.as_ref(),
+            .map(|(span, character)| {
+                let font = span.font.as_deref();
+                StyledChar {
+                    character: if span.style.obfuscated && span.object.is_none() {
+                        self.obfuscate(font, character, &mut random)
+                    } else {
+                        character
+                    },
+                    font,
+                    color: span.color.unwrap_or(options.color),
+                    shadow_color: span.shadow_color,
+                    style: span.style,
+                    object: span.object.as_ref(),
+                }
             })
             .collect()
     }
@@ -122,7 +137,7 @@ impl Font {
     fn styled_glyph(&self, styled: &StyledChar) -> Glyph<'_> {
         match styled.object {
             Some(_) => Glyph::space(SPRITE_SIZE),
-            None => self.glyph(styled.character),
+            None => self.glyph_in(styled.font, styled.character),
         }
     }
 
@@ -144,25 +159,39 @@ impl Font {
             return vec![line];
         };
         let mut lines = Vec::new();
-        while let Some(end) = self.overflow_index(line, max_width) {
-            let space = line[..=end].iter().rposition(|c| c.character == ' ');
-            let (taken, rest_start) = match space {
-                Some(space) if space > 0 => (space, space + 1),
-                _ => (end.max(1), end.max(1)),
-            };
-            lines.push(&line[..taken]);
-            line = &line[rest_start..];
+        while let Some(LineBreak { end, next }) = self.line_break(line, max_width) {
+            lines.push(&line[..end]);
+            line = &line[next..];
         }
         lines.push(line);
         lines
     }
 
-    fn overflow_index(&self, line: &[StyledChar], max_width: f32) -> Option<usize> {
+    fn line_break(&self, line: &[StyledChar], max_width: f32) -> Option<LineBreak> {
         let mut width = 0.0;
-        line.iter().position(|styled| {
-            width += self.advance(styled);
-            width > max_width
-        })
+        let mut last_space = None;
+        let mut had_visible_width = false;
+        for (index, styled) in line.iter().enumerate() {
+            if styled.character == ' ' {
+                last_space = Some(index);
+            }
+            let advance = self.advance(styled);
+            width += advance;
+            if had_visible_width && width > max_width {
+                return Some(match last_space {
+                    Some(space) => LineBreak {
+                        end: space,
+                        next: space + 1,
+                    },
+                    None => LineBreak {
+                        end: index,
+                        next: index,
+                    },
+                });
+            }
+            had_visible_width |= advance != 0.0;
+        }
+        None
     }
 
     fn place_line(&self, line: &[StyledChar], x: f32, y: f32, layout: &mut TextLayout) {
@@ -183,15 +212,18 @@ impl Font {
                     right: pen + advance,
                     bottom: y + line.bottom,
                     color: styled.color,
+                    shadow_color: styled.shadow_color,
                     shadow_offset,
                 });
             }
             layout.glyphs.push(PlacedGlyph {
                 character: styled.character,
+                font: styled.font.map(str::to_string),
                 object: styled.object.cloned(),
                 x: pen,
                 y,
                 color: styled.color,
+                shadow_color: styled.shadow_color,
                 bold: styled.style.bold,
                 italic: styled.style.italic,
             });

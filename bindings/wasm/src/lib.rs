@@ -307,12 +307,13 @@ fn player_head(player: &str, hat: Option<bool>) -> PlayerHead {
 
 #[cfg(feature = "font")]
 mod rendering {
+    use serde::Deserialize;
+
     use super::*;
 
     #[wasm_bindgen(typescript_custom_section)]
     const OPTION_TYPES: &str = r#"
 export interface FontOptions {
-    id?: string;
     uniform?: boolean;
     japaneseVariants?: boolean;
 }
@@ -368,7 +369,6 @@ export interface Size {
     #[derive(Deserialize, Default)]
     #[serde(rename_all = "camelCase", default)]
     struct ModernFontOptions {
-        id: Option<String>,
         uniform: bool,
         japanese_variants: bool,
     }
@@ -425,8 +425,7 @@ export interface Size {
                 uniform: options.uniform,
                 japanese_variants: options.japanese_variants,
             };
-            let id = options.id.as_deref().unwrap_or(mctext::DEFAULT_FONT);
-            load(RustFont::modern_with(id, font_options))
+            load(RustFont::modern_with(font_options))
         }
 
         #[cfg(feature = "legacy")]

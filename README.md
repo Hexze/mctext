@@ -246,7 +246,7 @@ let result = font.render(text, { scale: 2 });
 
 | Method | Description |
 |--------|-------------|
-| `Font.modern(id?)` | Latest release's font; `id` picks `minecraft:alt` (enchanting) or `minecraft:illageralt` |
+| `Font.modern(options?)` | Latest release's fonts; spans pick `minecraft:alt` (enchanting) or `minecraft:illageralt` with `font` |
 | `Font.legacy()` | Minecraft 1.8.9's font |
 | `font.measure(text)` | Width and height in text units, as the game measures them |
 | `font.render(text, options)` | Render to an RGBA image sized to fit, shadows included |

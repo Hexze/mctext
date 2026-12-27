@@ -130,7 +130,7 @@ The image is sized to fit the text, its shadow, and any glyphs that rise above t
 
 | Method | Description |
 |--------|-------------|
-| `Font.modern(id="minecraft:default")` | Latest release's font; `minecraft:alt` is the enchanting font, `minecraft:illageralt` the illager one |
+| `Font.modern(uniform=False, japanese_variants=False)` | Latest release's fonts; spans pick `minecraft:alt` (enchanting) or `minecraft:illageralt` with `font` |
 | `Font.legacy()` | Minecraft 1.8.9's font |
 | `font.measure(text)` | `(width, height)` in text units, as the game measures them |
 | `font.render(text, ...)` | Render to an RGBA image |

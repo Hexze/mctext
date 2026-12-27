@@ -1,19 +1,26 @@
 use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, OnceLock};
 
 use serde_json::{Map, Value};
 
-use super::FontOptions;
 use super::glyph::{Glyph, GlyphImage};
 use super::image::RgbaImage;
+use super::obfuscation::ObfuscationTable;
 use super::unihex::{self, SizeOverride, UnihexGlyph};
+use super::{DEFAULT_FONT, FontOptions};
 use crate::identifier;
 use crate::pack::{AssetError, Pack, resource_path};
 
 const DEFAULT_BITMAP_HEIGHT: u32 = 8;
 const BASELINE: f32 = 7.0;
 
+pub(crate) struct ModernFonts {
+    fonts: HashMap<String, ModernFont>,
+}
+
 pub(crate) struct ModernFont {
-    providers: Vec<Provider>,
+    providers: Vec<Arc<Provider>>,
+    obfuscation: OnceLock<ObfuscationTable>,
 }
 
 enum Provider {
@@ -40,31 +47,39 @@ struct BitmapCell {
 struct Loader<'a> {
     pack: &'a Pack,
     options: FontOptions,
-    loaded: HashSet<String>,
-    providers: Vec<Provider>,
+    resolved: HashMap<String, Vec<Arc<Provider>>>,
+    resolving: HashSet<String>,
 }
 
-impl ModernFont {
-    pub fn load(pack: &Pack, id: &str, options: FontOptions) -> Result<Self, AssetError> {
+impl ModernFonts {
+    pub fn load(pack: &Pack, options: FontOptions) -> Result<Self, AssetError> {
         let mut loader = Loader {
             pack,
             options,
-            loaded: HashSet::new(),
-            providers: Vec::new(),
+            resolved: HashMap::new(),
+            resolving: HashSet::new(),
         };
-        loader.load_font(id)?;
-        Ok(Self {
-            providers: loader.providers,
-        })
+        let ids: Vec<String> = pack.paths().filter_map(font_id).collect();
+        let mut fonts = HashMap::with_capacity(ids.len());
+        for id in ids {
+            let providers = loader.providers(&id)?;
+            fonts.insert(id, ModernFont::new(providers));
+        }
+        Ok(Self { fonts })
     }
 
-    pub fn characters(&self) -> impl Iterator<Item = (char, f32)> + '_ {
-        let mut seen = HashSet::new();
-        self.providers
-            .iter()
-            .flat_map(Provider::characters)
-            .filter(move |&character| seen.insert(character))
-            .map(|character| (character, self.glyph(character).advance))
+    pub fn get(&self, id: Option<&str>) -> Option<&ModernFont> {
+        self.fonts
+            .get(&identifier::qualify(id.unwrap_or(DEFAULT_FONT)))
+    }
+}
+
+impl ModernFont {
+    fn new(providers: Vec<Arc<Provider>>) -> Self {
+        Self {
+            providers,
+            obfuscation: OnceLock::new(),
+        }
     }
 
     pub fn glyph(&self, character: char) -> Glyph<'_> {
@@ -72,6 +87,20 @@ impl ModernFont {
             .iter()
             .find_map(|provider| provider.glyph(character))
             .unwrap_or_else(Glyph::missing)
+    }
+
+    pub fn obfuscation(&self) -> &ObfuscationTable {
+        self.obfuscation
+            .get_or_init(|| ObfuscationTable::new(self.characters()))
+    }
+
+    fn characters(&self) -> impl Iterator<Item = (char, f32)> + '_ {
+        let mut seen = HashSet::new();
+        self.providers
+            .iter()
+            .flat_map(|provider| provider.characters())
+            .filter(move |&character| seen.insert(character))
+            .map(|character| (character, self.glyph(character).advance))
     }
 }
 
@@ -103,25 +132,37 @@ impl BitmapProvider {
 }
 
 impl Loader<'_> {
-    fn load_font(&mut self, id: &str) -> Result<(), AssetError> {
-        if !self.loaded.insert(identifier::qualify(id)) {
-            return Ok(());
+    fn providers(&mut self, id: &str) -> Result<Vec<Arc<Provider>>, AssetError> {
+        let id = identifier::qualify(id);
+        if let Some(providers) = self.resolved.get(&id) {
+            return Ok(providers.clone());
         }
+        if !self.resolving.insert(id.clone()) {
+            return Ok(Vec::new());
+        }
+        let providers = self.load_definition(&id)?;
+        self.resolving.remove(&id);
+        self.resolved.insert(id, providers.clone());
+        Ok(providers)
+    }
+
+    fn load_definition(&mut self, id: &str) -> Result<Vec<Arc<Provider>>, AssetError> {
         let path = resource_path(id, "font", ".json");
         let definition = parse_json(self.pack.read(&path)?, &path)?;
-        let providers = definition
+        let entries = definition
             .get("providers")
             .and_then(Value::as_array)
             .ok_or_else(|| invalid_definition(&path, "missing providers list"))?;
-        for provider in providers {
-            let provider = provider
+        let mut providers = Vec::new();
+        for entry in entries {
+            let entry = entry
                 .as_object()
                 .ok_or_else(|| invalid_definition(&path, "provider is not an object"))?;
-            if self.is_enabled(provider) {
-                self.load_provider(provider, &path)?;
+            if self.is_enabled(entry) {
+                providers.extend(self.load_provider(entry, &path)?);
             }
         }
-        Ok(())
+        Ok(providers)
     }
 
     fn is_enabled(&self, provider: &Map<String, Value>) -> bool {
@@ -141,18 +182,23 @@ impl Loader<'_> {
         &mut self,
         provider: &Map<String, Value>,
         path: &str,
-    ) -> Result<(), AssetError> {
-        let kind = string_field(provider, "type", path)?;
-        let loaded = match kind {
-            "reference" => return self.load_font(string_field(provider, "id", path)?),
+    ) -> Result<Vec<Arc<Provider>>, AssetError> {
+        let loaded = match string_field(provider, "type", path)? {
+            "reference" => return self.providers(string_field(provider, "id", path)?),
             "space" => Provider::Space(load_space(provider, path)?),
             "bitmap" => Provider::Bitmap(load_bitmap(self.pack, provider, path)?),
             "unihex" => Provider::Unihex(load_unihex(self.pack, provider, path)?),
             other => return Err(AssetError::UnsupportedProvider(other.to_string())),
         };
-        self.providers.push(loaded);
-        Ok(())
+        Ok(vec![Arc::new(loaded)])
     }
+}
+
+fn font_id(path: &str) -> Option<String> {
+    let rest = path.strip_prefix("assets/")?;
+    let (namespace, rest) = rest.split_once('/')?;
+    let name = rest.strip_prefix("font/")?.strip_suffix(".json")?;
+    Some(format!("{namespace}:{name}"))
 }
 
 fn unihex_glyph(glyph: &UnihexGlyph) -> Glyph<'_> {

@@ -60,7 +60,7 @@ struct Quad<'a> {
     height: f32,
     shear_top: f32,
     shear_bottom: f32,
-    color: (u8, u8, u8),
+    color: [u8; RGBA],
     image: Option<GlyphImage<'a>>,
 }
 
@@ -72,7 +72,7 @@ struct Origin {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Pass {
-    Shadow,
+    Shadow { enabled: bool },
     Main,
 }
 
@@ -193,14 +193,12 @@ impl Font {
         tick: u32,
         skins: Option<&'a Skins>,
     ) -> Vec<Quad<'a>> {
-        let passes: &[Pass] = if shadow {
-            &[Pass::Shadow, Pass::Main]
-        } else {
-            &[Pass::Main]
-        };
         let mut quads = Vec::new();
-        for &pass in passes {
+        for pass in [Pass::Shadow { enabled: shadow }, Pass::Main] {
             for effect in &layout.effects {
+                let Some(color) = pass.color(effect.color, effect.shadow_color) else {
+                    continue;
+                };
                 let offset = pass.offset(effect.shadow_offset);
                 quads.push(Quad {
                     left: effect.left + offset,
@@ -209,18 +207,21 @@ impl Font {
                     height: effect.bottom - effect.top,
                     shear_top: 0.0,
                     shear_bottom: 0.0,
-                    color: pass.color(effect.color),
+                    color,
                     image: None,
                 });
             }
             for placed in &layout.glyphs {
+                let Some(color) = pass.color(placed.color, placed.shadow_color) else {
+                    continue;
+                };
                 match &placed.object {
                     Some(object) => {
                         for image in self.object_images(object, tick, skins) {
-                            quads.push(object_quad(placed, pass, image));
+                            quads.push(object_quad(placed, pass, color, image));
                         }
                     }
-                    None => self.push_glyph_quads(placed, pass, &mut quads),
+                    None => self.push_glyph_quads(placed, pass, color, &mut quads),
                 }
             }
         }
@@ -249,8 +250,14 @@ impl Font {
         }
     }
 
-    fn push_glyph_quads<'a>(&'a self, placed: &PlacedGlyph, pass: Pass, quads: &mut Vec<Quad<'a>>) {
-        let glyph = self.glyph(placed.character);
+    fn push_glyph_quads<'a>(
+        &'a self,
+        placed: &PlacedGlyph,
+        pass: Pass,
+        color: [u8; RGBA],
+        quads: &mut Vec<Quad<'a>>,
+    ) {
+        let glyph = self.glyph_in(placed.font.as_deref(), placed.character);
         let Some(image) = glyph.image else {
             return;
         };
@@ -273,7 +280,7 @@ impl Font {
             height: height + 2.0 * thickening,
             shear_top,
             shear_bottom,
-            color: pass.color(placed.color),
+            color,
             image: Some(image),
         };
         if placed.bold {
@@ -300,15 +307,20 @@ impl Bounds {
 impl Pass {
     fn offset(self, shadow_offset: f32) -> f32 {
         match self {
-            Pass::Shadow => shadow_offset,
+            Pass::Shadow { .. } => shadow_offset,
             Pass::Main => 0.0,
         }
     }
 
-    fn color(self, color: TextColor) -> (u8, u8, u8) {
-        match self {
-            Pass::Shadow => color.shadow_rgb(),
-            Pass::Main => color.rgb(),
+    fn color(self, color: TextColor, shadow_color: Option<u32>) -> Option<[u8; RGBA]> {
+        let opaque = |(r, g, b): (u8, u8, u8)| [r, g, b, OPAQUE];
+        match (self, shadow_color) {
+            (Pass::Main, _) => Some(opaque(color.rgb())),
+            (Pass::Shadow { .. }, Some(argb)) => {
+                let [alpha, r, g, b] = argb.to_be_bytes();
+                (alpha > 0).then_some([r, g, b, alpha])
+            }
+            (Pass::Shadow { enabled }, None) => enabled.then(|| opaque(color.shadow_rgb())),
         }
     }
 }
@@ -346,18 +358,17 @@ impl Quad<'_> {
             ),
             None => [OPAQUE; 4],
         };
-        let (r, g, b) = self.color;
         let tint = |channel: u8, texel: u8| (u16::from(channel) * u16::from(texel) / 255) as u8;
-        [
-            tint(r, texel[0]),
-            tint(g, texel[1]),
-            tint(b, texel[2]),
-            texel[3],
-        ]
+        std::array::from_fn(|channel| tint(self.color[channel], texel[channel]))
     }
 }
 
-fn object_quad<'a>(placed: &PlacedGlyph, pass: Pass, image: GlyphImage<'a>) -> Quad<'a> {
+fn object_quad<'a>(
+    placed: &PlacedGlyph,
+    pass: Pass,
+    color: [u8; RGBA],
+    image: GlyphImage<'a>,
+) -> Quad<'a> {
     let offset = pass.offset(OBJECT_SHADOW_OFFSET);
     Quad {
         left: placed.x + offset,
@@ -366,7 +377,7 @@ fn object_quad<'a>(placed: &PlacedGlyph, pass: Pass, image: GlyphImage<'a>) -> Q
         height: SPRITE_SIZE,
         shear_top: 0.0,
         shear_bottom: 0.0,
-        color: pass.color(placed.color),
+        color,
         image: Some(image),
     }
 }

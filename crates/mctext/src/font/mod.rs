@@ -10,8 +10,6 @@ mod render;
 mod skins;
 mod unihex;
 
-use std::sync::OnceLock;
-
 pub use glyph::{Glyph, GlyphImage};
 pub use layout::{LINE_HEIGHT, LayoutOptions, PlacedEffect, PlacedGlyph, TextAlign, TextLayout};
 pub use render::{Bounds, Canvas, RenderOptions, Sampling, TextImage};
@@ -20,8 +18,8 @@ pub use skins::Skins;
 use atlas::SpriteAtlases;
 #[cfg(feature = "legacy")]
 use legacy::LegacyFont;
-use modern::ModernFont;
-use obfuscation::{ObfuscationTable, Random};
+use modern::ModernFonts;
+use obfuscation::Random;
 use skins::PlayerTextures;
 
 use crate::object::Sprite;
@@ -80,7 +78,6 @@ pub struct Font {
     source: FontSource,
     sprites: SpriteAtlases,
     player_textures: PlayerTextures,
-    obfuscation: OnceLock<ObfuscationTable>,
 }
 
 pub(crate) struct DrawRules {
@@ -97,7 +94,7 @@ pub(crate) struct EffectLine {
 }
 
 enum FontSource {
-    Modern(ModernFont),
+    Modern(ModernFonts),
     #[cfg(feature = "legacy")]
     Legacy(Box<LegacyFont>),
 }
@@ -105,15 +102,15 @@ enum FontSource {
 impl Font {
     #[cfg(feature = "modern")]
     pub fn modern() -> Result<Self, AssetError> {
-        Self::modern_with(DEFAULT_FONT, FontOptions::default())
+        Self::modern_with(FontOptions::default())
     }
 
     #[cfg(feature = "modern")]
-    pub fn modern_with(id: &str, options: FontOptions) -> Result<Self, AssetError> {
+    pub fn modern_with(options: FontOptions) -> Result<Self, AssetError> {
         let pack = Pack::from_zip(MODERN_PACK)?;
         #[cfg(feature = "sprites")]
         let pack = pack.with_layer(Pack::from_zip(SPRITES_PACK)?);
-        Self::from_pack(&pack, id, options)
+        Self::from_pack(&pack, options)
     }
 
     #[cfg(feature = "legacy")]
@@ -126,10 +123,9 @@ impl Font {
         ))
     }
 
-    pub fn from_pack(pack: &Pack, id: &str, options: FontOptions) -> Result<Self, AssetError> {
-        let font = ModernFont::load(pack, id, options)?;
+    pub fn from_pack(pack: &Pack, options: FontOptions) -> Result<Self, AssetError> {
         Ok(Self::with_source(
-            FontSource::Modern(font),
+            FontSource::Modern(ModernFonts::load(pack, options)?),
             SpriteAtlases::load(pack)?,
             PlayerTextures::load(pack)?,
         ))
@@ -144,7 +140,6 @@ impl Font {
             source,
             sprites,
             player_textures,
-            obfuscation: OnceLock::new(),
         }
     }
 
@@ -163,8 +158,14 @@ impl Font {
     }
 
     pub fn glyph(&self, character: char) -> Glyph<'_> {
+        self.glyph_in(None, character)
+    }
+
+    pub(crate) fn glyph_in(&self, font: Option<&str>, character: char) -> Glyph<'_> {
         match &self.source {
-            FontSource::Modern(font) => font.glyph(character),
+            FontSource::Modern(fonts) => fonts
+                .get(font)
+                .map_or_else(Glyph::missing, |font| font.glyph(character)),
             #[cfg(feature = "legacy")]
             FontSource::Legacy(font) => font.glyph(character),
         }
@@ -178,28 +179,23 @@ impl Font {
         }
     }
 
-    pub(crate) fn obfuscate(&self, character: char, random: &mut Random) -> char {
-        if !self.is_obfuscatable(character) {
-            return character;
-        }
-        let table = self.obfuscation.get_or_init(|| self.obfuscation_table());
-        let advance = self.glyph(character).measured_advance;
+    pub(crate) fn obfuscate(
+        &self,
+        font: Option<&str>,
+        character: char,
+        random: &mut Random,
+    ) -> char {
+        let table = match &self.source {
+            FontSource::Modern(fonts) => match fonts.get(font) {
+                Some(font) if character != ' ' => font.obfuscation(),
+                _ => return character,
+            },
+            #[cfg(feature = "legacy")]
+            FontSource::Legacy(font) if font.is_obfuscatable(character) => font.obfuscation(),
+            #[cfg(feature = "legacy")]
+            FontSource::Legacy(_) => return character,
+        };
+        let advance = self.glyph_in(font, character).measured_advance;
         table.substitute(advance, random).unwrap_or(character)
-    }
-
-    fn is_obfuscatable(&self, character: char) -> bool {
-        match &self.source {
-            FontSource::Modern(_) => character != ' ',
-            #[cfg(feature = "legacy")]
-            FontSource::Legacy(font) => font.is_obfuscatable(character),
-        }
-    }
-
-    fn obfuscation_table(&self) -> ObfuscationTable {
-        match &self.source {
-            FontSource::Modern(font) => ObfuscationTable::new(font.characters()),
-            #[cfg(feature = "legacy")]
-            FontSource::Legacy(font) => ObfuscationTable::new(font.obfuscation_characters()),
-        }
     }
 }

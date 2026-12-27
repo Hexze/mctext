@@ -63,7 +63,6 @@ def named_colors() -> List[Tuple[str, str, Tuple[int, int, int]]]: ...
 class Font:
     @staticmethod
     def modern(
-        id: str = "minecraft:default",
         uniform: bool = False,
         japanese_variants: bool = False,
     ) -> Font: ...
