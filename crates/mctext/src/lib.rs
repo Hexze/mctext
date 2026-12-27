@@ -1,4 +1,7 @@
+#[cfg(any(feature = "font", feature = "lang"))]
+mod archive;
 mod color;
+mod event;
 #[cfg(feature = "font")]
 mod font;
 mod identifier;
@@ -8,15 +11,17 @@ mod object;
 mod pack;
 mod style;
 mod text;
+mod translate;
 
 pub use color::{NamedColor, TextColor};
+pub use event::{ClickEvent, EntityTooltip, HoverEvent, ItemStack};
 pub use json::ParseError;
 pub use object::{
     BLOCKS_ATLAS, OBJECT_PLACEHOLDER, PlayerHead, PlayerProfile, ProfileProperty, Sprite,
     TextObject, Uuid,
 };
 pub use style::Style;
-pub use text::{FORMAT_SIGN, LegacyError, MCText, Span, SpanBuilder, strip_codes};
+pub use text::{FORMAT_SIGN, Formatting, LegacyError, MCText, Span, SpanBuilder, strip_codes};
 
 #[cfg(feature = "font")]
 pub use font::{

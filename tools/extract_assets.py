@@ -2,8 +2,8 @@
 Build the game asset packs that mctext embeds.
 
 Each pack is a zip laid out like a resource pack (assets/<namespace>/...), holding
-only the files mctext reads: font definitions, the textures they reference and
-the unifont archives. Zips are written deterministically so regenerating them
+only the files mctext reads: font definitions, the textures they reference, the
+unifont archives and the English translations. Zips are written deterministically so regenerating them
 with unchanged inputs leaves git clean.
 
 Usage:
@@ -28,6 +28,7 @@ LEGACY_VERSION = "1.8.9"
 MODERN_FONTS = ["default", "alt", "illageralt", "uniform"]
 SPRITE_ATLASES = ["blocks", "items"]
 PLAYER_SKINS_FOLDER = "assets/minecraft/textures/entity/player/"
+LANGUAGE_FILE = "minecraft/lang/en_us.json"
 ZIP_TIMESTAMP = (1980, 1, 1, 0, 0, 0)
 
 
@@ -158,6 +159,12 @@ def atlas_textures(game: GameVersion, source: dict) -> list[str]:
     return []
 
 
+def build_lang(game: GameVersion) -> Pack:
+    pack = Pack()
+    pack.add(LANGUAGE_FILE, game.read(LANGUAGE_FILE))
+    return pack
+
+
 def build_legacy(game: GameVersion) -> Pack:
     pack = Pack()
     pack.add("minecraft/font/glyph_sizes.bin", game.read("minecraft/font/glyph_sizes.bin"))
@@ -176,6 +183,7 @@ def main():
     print(f"modern: {modern.id}")
     build_modern(modern).write(ASSETS_DIR / "modern.zip")
     build_sprites(modern).write(ASSETS_DIR / "sprites.zip")
+    build_lang(modern).write(ASSETS_DIR / "lang.zip")
 
     legacy = GameVersion(LEGACY_VERSION)
     print(f"legacy: {legacy.id}")

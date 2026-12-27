@@ -1,7 +1,8 @@
 use std::collections::HashMap;
 use std::ops::RangeInclusive;
 
-use crate::pack::{AssetError, read_zip};
+use crate::archive::read_zip;
+use crate::pack::AssetError;
 
 const ROW_BITS: u32 = 32;
 const HEX_DIGITS_PER_COLUMN: usize = 4;
@@ -44,7 +45,7 @@ pub(crate) fn load(
     overrides: &[SizeOverride],
 ) -> Result<HashMap<char, UnihexGlyph>, AssetError> {
     let mut glyphs = HashMap::new();
-    for (name, contents) in read_zip(archive)? {
+    for (name, contents) in read_zip(archive).map_err(AssetError::Archive)? {
         if name.contains('/') || !name.ends_with(".hex") {
             continue;
         }

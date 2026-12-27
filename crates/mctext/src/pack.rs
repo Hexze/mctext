@@ -1,9 +1,7 @@
 use std::collections::HashMap;
 use std::fmt;
-use std::io::{Cursor, Read};
 
-use zip::ZipArchive;
-
+use crate::archive::read_zip;
 use crate::identifier;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,7 +38,7 @@ impl std::error::Error for AssetError {}
 impl Pack {
     pub fn from_zip(bytes: &[u8]) -> Result<Self, AssetError> {
         Ok(Self {
-            files: read_zip(bytes)?,
+            files: read_zip(bytes).map_err(AssetError::Archive)?,
         })
     }
 
@@ -64,21 +62,4 @@ impl Pack {
 pub(crate) fn resource_path(id: &str, folder: &str, suffix: &str) -> String {
     let (namespace, path) = identifier::split(id);
     format!("assets/{namespace}/{folder}/{path}{suffix}")
-}
-
-pub(crate) fn read_zip(bytes: &[u8]) -> Result<HashMap<String, Vec<u8>>, AssetError> {
-    let archive_error = |error: zip::result::ZipError| AssetError::Archive(error.to_string());
-    let mut archive = ZipArchive::new(Cursor::new(bytes)).map_err(archive_error)?;
-    let mut files = HashMap::with_capacity(archive.len());
-    for index in 0..archive.len() {
-        let mut file = archive.by_index(index).map_err(archive_error)?;
-        if file.is_dir() {
-            continue;
-        }
-        let mut contents = Vec::with_capacity(file.size() as usize);
-        file.read_to_end(&mut contents)
-            .map_err(|error| AssetError::Archive(error.to_string()))?;
-        files.insert(file.name().to_string(), contents);
-    }
-    Ok(files)
 }

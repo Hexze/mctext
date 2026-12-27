@@ -13,15 +13,16 @@ keywords = ["minecraft", "chat", "formatting", "font", "text"]
 categories = ["game-development", "text-processing", "rendering"]
 
 [features]
-default = ["modern"]
-serde = ["dep:serde"]
+default = ["modern", "lang"]
+serde = []
+lang = ["dep:zip"]
 font = ["dep:zip", "dep:png", "dep:md5"]
 modern = ["font"]
 legacy = ["font"]
 sprites = ["modern"]
 
 [dependencies]
-serde = { workspace = true, optional = true }
+serde.workspace = true
 serde_json.workspace = true
 zip = { version = "2", default-features = false, features = ["deflate"], optional = true }
 png = { version = "0.17", optional = true }
