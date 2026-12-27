@@ -16,7 +16,8 @@ Minecraft text formatting, parsing, and rendering library. Features all the exac
 - **Color Support** - All 16 named Minecraft colors plus RGB hex colors
 - **Style Handling** - Bold, italic, underlined, strikethrough, obfuscated
 - **Font Rendering** - Pixel-exact text rendering with Minecraft's own glyphs
-- **Legacy Support** - Parse `§` formatting codes and JSON chat components
+- **Chat Components** - Read and write JSON components, with click and hover events, translations and keybinds
+- **Legacy Support** - Parse and write `§` formatting codes
 
 ## Font Showcase
 
@@ -42,7 +43,7 @@ mctext = "2.0"
 mctext = { version = "2.0", features = ["legacy"] }
 
 # Parsing and formatting only, no bundled fonts:
-mctext = { version = "2.0", default-features = false }
+mctext = { version = "2.0", default-features = false, features = ["lang"] }
 ```
 
 ```rust

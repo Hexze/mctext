@@ -16,7 +16,8 @@ Minecraft text formatting, parsing, and rendering library. Features all the exac
 - **Color Support** - All 16 named Minecraft colors plus RGB hex colors
 - **Style Handling** - Bold, italic, underlined, strikethrough, obfuscated
 - **Font Rendering** - Pixel-exact text rendering with Minecraft's own glyphs
-- **Legacy Support** - Parse `§` formatting codes and JSON chat components
+- **Chat Components** - Read and write JSON components, with click and hover events, translations and keybinds
+- **Legacy Support** - Parse and write `§` formatting codes
 
 ## Font Showcase
 
@@ -67,6 +68,11 @@ for span in text.spans():
 | `underlined()` | Make span underlined |
 | `strikethrough()` | Make span strikethrough |
 | `obfuscated()` | Make span obfuscated |
+| `shadow_color(argb)` | Draw the span's shadow in this ARGB color |
+| `font(id)` | Draw the span with another font, like `minecraft:alt` |
+| `click_event(event)` | Attach a click event dict, written as in the game's JSON |
+| `hover_event(event)` | Attach a hover event dict, written as in the game's JSON |
+| `insertion(text)` | Text inserted into chat when the span is shift-clicked |
 | `then(text)` | Add another span and continue building |
 | `then_sprite(sprite, atlas="minecraft:blocks")` | Add an inline sprite and continue building |
 | `then_player_head(player, hat=True)` | Add a player's head and continue building |
@@ -78,7 +84,14 @@ for span in text.spans():
 |----------|------|-------------|
 | `text` | str | The text content |
 | `color` | Color | Color (named or RGB) |
+| `shadow_color` | int | Shadow color as ARGB |
 | `style` | Style | Formatting flags |
+| `font` | str | Font id, when not the default font |
+| `click_event` | dict | Click event, as in the game's JSON |
+| `hover_event` | dict | Hover event, as in the game's JSON |
+| `insertion` | str | Shift-click insertion text |
+| `sprite` | tuple | `(atlas, sprite)` of an inline sprite |
+| `player` | str | Name or UUID of an inline player head |
 
 ### Color
 

@@ -20,5 +20,5 @@ legacy = ["mctext/legacy", "font"]
 sprites = ["mctext/sprites", "modern"]
 
 [dependencies]
-mctext = { path = "../../crates/mctext", default-features = false }
+mctext = { path = "../../crates/mctext", default-features = false, features = ["lang"] }
 pyo3 = { version = "0.23", features = ["extension-module", "abi3-py39"] }

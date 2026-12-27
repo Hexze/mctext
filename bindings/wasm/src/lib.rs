@@ -1,8 +1,10 @@
 use mctext::{
-    BLOCKS_ATLAS, MCText as RustMCText, NamedColor, PlayerHead, PlayerProfile, Span as RustSpan,
-    SpanBuilder as RustSpanBuilder, Sprite, Style as RustStyle, TextColor, TextObject,
+    BLOCKS_ATLAS, ClickEvent, HoverEvent, MCText as RustMCText, NamedColor, PlayerHead,
+    PlayerProfile, Span as RustSpan, SpanBuilder as RustSpanBuilder, Sprite, Style as RustStyle,
+    TextColor, TextObject,
 };
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
+use serde_json::Value;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
@@ -10,15 +12,21 @@ pub struct MCText {
     inner: RustMCText,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Span {
     pub text: String,
     pub color: Option<Color>,
+    pub shadow_color: Option<u32>,
     pub style: Style,
+    pub font: Option<String>,
+    pub click_event: Option<Value>,
+    pub hover_event: Option<Value>,
+    pub insertion: Option<String>,
     pub object: Option<Object>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Object {
     Sprite {
@@ -48,7 +56,7 @@ impl From<&TextObject> for Object {
     }
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum Color {
     Named {
@@ -63,7 +71,7 @@ pub enum Color {
     },
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize)]
 pub struct Style {
     pub bold: bool,
     pub italic: bool,
@@ -105,7 +113,12 @@ impl From<&RustSpan> for Span {
         Span {
             text: s.text.clone(),
             color: s.color.map(Color::from),
+            shadow_color: s.shadow_color,
             style: Style::from(&s.style),
+            font: s.font.clone(),
+            click_event: s.click_event.as_ref().map(|e| event_value(&e.to_json())),
+            hover_event: s.hover_event.as_ref().map(|e| event_value(&e.to_json())),
+            insertion: s.insertion.clone(),
             object: s.object.as_ref().map(Object::from),
         }
     }
@@ -152,7 +165,7 @@ impl MCText {
 
     pub fn spans(&self) -> JsValue {
         let spans: Vec<Span> = self.inner.spans().iter().map(Span::from).collect();
-        serde_wasm_bindgen::to_value(&spans).unwrap_or(JsValue::NULL)
+        to_js(&spans)
     }
 
     #[wasm_bindgen(js_name = isEmpty)]
@@ -241,6 +254,36 @@ impl SpanBuilder {
         self
     }
 
+    #[wasm_bindgen(js_name = shadowColor)]
+    pub fn shadow_color(mut self, argb: u32) -> Self {
+        self.inner = self.inner.take().map(|inner| inner.shadow_color(argb));
+        self
+    }
+
+    pub fn font(mut self, id: &str) -> Self {
+        self.inner = self.inner.take().map(|inner| inner.font(id));
+        self
+    }
+
+    pub fn insertion(mut self, text: &str) -> Self {
+        self.inner = self.inner.take().map(|inner| inner.insertion(text));
+        self
+    }
+
+    #[wasm_bindgen(js_name = clickEvent)]
+    pub fn click_event(mut self, event: JsValue) -> Result<SpanBuilder, JsError> {
+        let event = ClickEvent::parse_json(&event_json(event)?)?;
+        self.inner = self.inner.take().map(|inner| inner.click_event(event));
+        Ok(self)
+    }
+
+    #[wasm_bindgen(js_name = hoverEvent)]
+    pub fn hover_event(mut self, event: JsValue) -> Result<SpanBuilder, JsError> {
+        let event = HoverEvent::parse_json(&event_json(event)?)?;
+        self.inner = self.inner.take().map(|inner| inner.hover_event(event));
+        Ok(self)
+    }
+
     #[wasm_bindgen(js_name = thenSprite)]
     pub fn then_sprite(mut self, sprite: &str, atlas: Option<String>) -> Self {
         self.inner = self
@@ -291,7 +334,22 @@ pub fn named_colors() -> JsValue {
             })
         })
         .collect();
-    serde_wasm_bindgen::to_value(&colors).unwrap_or(JsValue::NULL)
+    to_js(&colors)
+}
+
+fn to_js(value: &impl Serialize) -> JsValue {
+    value
+        .serialize(&serde_wasm_bindgen::Serializer::json_compatible())
+        .expect("plain data converts to JavaScript")
+}
+
+fn event_value(json: &str) -> Value {
+    serde_json::from_str(json).expect("events serialize to valid JSON")
+}
+
+fn event_json(event: JsValue) -> Result<String, JsError> {
+    let value: Value = serde_wasm_bindgen::from_value(event)?;
+    Ok(value.to_string())
 }
 
 fn atlas_sprite(sprite: &str, atlas: Option<String>) -> Sprite {

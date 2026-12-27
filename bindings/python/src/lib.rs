@@ -1,8 +1,11 @@
 use ::mctext::{
-    BLOCKS_ATLAS, MCText as RustMCText, NamedColor, PlayerHead, PlayerProfile, Span as RustSpan,
-    SpanBuilder as RustSpanBuilder, Sprite, Style as RustStyle, TextColor, TextObject, Uuid,
+    BLOCKS_ATLAS, ClickEvent, HoverEvent, MCText as RustMCText, NamedColor, ParseError, PlayerHead,
+    PlayerProfile, Span as RustSpan, SpanBuilder as RustSpanBuilder, Sprite, Style as RustStyle,
+    TextColor, TextObject, Uuid,
 };
+use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
+use pyo3::types::PyModule;
 
 #[pyclass]
 #[derive(Clone)]
@@ -113,6 +116,14 @@ pub struct Span {
     sprite: Option<(String, String)>,
     #[pyo3(get)]
     player: Option<String>,
+    #[pyo3(get)]
+    font: Option<String>,
+    #[pyo3(get)]
+    insertion: Option<String>,
+    #[pyo3(get)]
+    shadow_color: Option<u32>,
+    click_event: Option<String>,
+    hover_event: Option<String>,
 }
 
 #[pymethods]
@@ -120,6 +131,22 @@ impl Span {
     #[getter]
     fn color(&self) -> Option<Color> {
         self.color.clone()
+    }
+
+    #[getter]
+    fn click_event(&self, py: Python<'_>) -> PyResult<Option<PyObject>> {
+        self.click_event
+            .as_deref()
+            .map(|json| json_to_python(py, json))
+            .transpose()
+    }
+
+    #[getter]
+    fn hover_event(&self, py: Python<'_>) -> PyResult<Option<PyObject>> {
+        self.hover_event
+            .as_deref()
+            .map(|json| json_to_python(py, json))
+            .transpose()
     }
 
     #[getter]
@@ -156,6 +183,11 @@ impl From<&RustSpan> for Span {
                     let profile = &head.profile;
                     profile.name.clone().or(profile.id.map(|id| id.to_string()))
                 }),
+            font: s.font.clone(),
+            insertion: s.insertion.clone(),
+            shadow_color: s.shadow_color,
+            click_event: s.click_event.as_ref().map(ClickEvent::to_json),
+            hover_event: s.hover_event.as_ref().map(HoverEvent::to_json),
         }
     }
 }
@@ -185,7 +217,7 @@ impl MCText {
     fn parse_json(json: &str) -> PyResult<Self> {
         RustMCText::parse_json(json)
             .map(|inner| Self { inner })
-            .map_err(|e| pyo3::exceptions::PyValueError::new_err(e.to_string()))
+            .map_err(value_error)
     }
 
     fn plain_text(&self) -> String {
@@ -195,7 +227,7 @@ impl MCText {
     fn to_legacy(&self) -> PyResult<String> {
         self.inner
             .to_legacy()
-            .map_err(|e| pyo3::exceptions::PyValueError::new_err(e.to_string()))
+            .map_err(|e| PyValueError::new_err(e.to_string()))
     }
 
     fn to_json(&self) -> String {
@@ -257,9 +289,8 @@ pub struct SpanBuilder {
 #[pymethods]
 impl SpanBuilder {
     fn color(&mut self, color: &str) -> PyResult<SpanBuilder> {
-        let parsed = TextColor::parse(color).ok_or_else(|| {
-            pyo3::exceptions::PyValueError::new_err(format!("unknown color: {color:?}"))
-        })?;
+        let parsed = TextColor::parse(color)
+            .ok_or_else(|| PyValueError::new_err(format!("unknown color: {color:?}")))?;
         Ok(SpanBuilder {
             inner: self.inner.take().map(|b| b.color(parsed)),
         })
@@ -293,6 +324,38 @@ impl SpanBuilder {
         SpanBuilder {
             inner: self.inner.take().map(|b| b.obfuscated()),
         }
+    }
+
+    fn shadow_color(&mut self, argb: u32) -> SpanBuilder {
+        SpanBuilder {
+            inner: self.inner.take().map(|b| b.shadow_color(argb)),
+        }
+    }
+
+    fn font(&mut self, id: &str) -> SpanBuilder {
+        SpanBuilder {
+            inner: self.inner.take().map(|b| b.font(id)),
+        }
+    }
+
+    fn insertion(&mut self, text: &str) -> SpanBuilder {
+        SpanBuilder {
+            inner: self.inner.take().map(|b| b.insertion(text)),
+        }
+    }
+
+    fn click_event(&mut self, event: &Bound<'_, PyAny>) -> PyResult<SpanBuilder> {
+        let event = ClickEvent::parse_json(&python_to_json(event)?).map_err(value_error)?;
+        Ok(SpanBuilder {
+            inner: self.inner.take().map(|b| b.click_event(event)),
+        })
+    }
+
+    fn hover_event(&mut self, event: &Bound<'_, PyAny>) -> PyResult<SpanBuilder> {
+        let event = HoverEvent::parse_json(&python_to_json(event)?).map_err(value_error)?;
+        Ok(SpanBuilder {
+            inner: self.inner.take().map(|b| b.hover_event(event)),
+        })
     }
 
     #[pyo3(name = "then")]
@@ -349,7 +412,7 @@ mod rendering {
         Font as RustFont, FontOptions, LayoutOptions, RenderOptions, Sampling, Skins as RustSkins,
         TextAlign, TextImage,
     };
-    use pyo3::exceptions::{PyRuntimeError, PyValueError};
+    use pyo3::exceptions::PyRuntimeError;
 
     #[pyclass(frozen)]
     pub struct Font {
@@ -505,6 +568,20 @@ mod rendering {
         m.add_class::<Skins>()?;
         Ok(())
     }
+}
+
+fn json_to_python(py: Python<'_>, json: &str) -> PyResult<PyObject> {
+    let loads = PyModule::import(py, "json")?.getattr("loads")?;
+    Ok(loads.call1((json,))?.unbind())
+}
+
+fn python_to_json(value: &Bound<'_, PyAny>) -> PyResult<String> {
+    let dumps = PyModule::import(value.py(), "json")?.getattr("dumps")?;
+    dumps.call1((value,))?.extract()
+}
+
+fn value_error(error: ParseError) -> PyErr {
+    PyValueError::new_err(error.to_string())
 }
 
 fn player_head(player: &str, hat: bool) -> PlayerHead {

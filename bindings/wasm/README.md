@@ -16,7 +16,8 @@ Minecraft text formatting, parsing, and rendering library. Features all the exac
 - **Color Support** - All 16 named Minecraft colors plus RGB hex colors
 - **Style Handling** - Bold, italic, underlined, strikethrough, obfuscated
 - **Font Rendering** - Pixel-exact text rendering with Minecraft's own glyphs
-- **Legacy Support** - Parse `§` formatting codes and JSON chat components
+- **Chat Components** - Read and write JSON components, with click and hover events, translations and keybinds
+- **Legacy Support** - Parse and write `§` formatting codes
 
 ## Font Showcase
 
@@ -40,8 +41,8 @@ The package has two entry points:
 
 | Import | Contents | Size |
 |--------|----------|------|
-| `@hexze/mctext` | Parsing, formatting, JSON and legacy conversion | about 0.2 MB |
-| `@hexze/mctext/render` | All of the above plus fonts, sprites, player heads and rendering | about 4.4 MB |
+| `@hexze/mctext` | Parsing, formatting, JSON and legacy conversion, with English translations | about 0.6 MB |
+| `@hexze/mctext/render` | All of the above plus fonts, sprites, player heads and rendering | about 4.6 MB |
 
 Both work in Node.js, through `import` or `require`, and in bundlers such as webpack or Vite
 that load WebAssembly modules.

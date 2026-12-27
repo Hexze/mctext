@@ -16,7 +16,8 @@ Minecraft text formatting, parsing, and rendering library. Features all the exac
 - **Color Support** - All 16 named Minecraft colors plus RGB hex colors
 - **Style Handling** - Bold, italic, underlined, strikethrough, obfuscated
 - **Font Rendering** - Pixel-exact text rendering with Minecraft's own glyphs
-- **Legacy Support** - Parse `§` formatting codes and JSON chat components
+- **Chat Components** - Read and write JSON components, with click and hover events, translations and keybinds
+- **Legacy Support** - Parse and write `§` formatting codes
 
 ## Font Showcase
 
@@ -122,6 +123,11 @@ Builder for constructing formatted text.
 | `underlined()` | Make span underlined |
 | `strikethrough()` | Make span strikethrough |
 | `obfuscated()` | Make span obfuscated |
+| `shadowColor(argb)` | Draw the span's shadow in this ARGB color |
+| `font(id)` | Draw the span with another font, like `minecraft:alt` |
+| `clickEvent(event)` | Attach a click event, written as in the game's JSON |
+| `hoverEvent(event)` | Attach a hover event, written as in the game's JSON |
+| `insertion(text)` | Text inserted into chat when the span is shift-clicked |
 | `then(text)` | Add another span and continue building |
 | `thenSprite(sprite, atlas?)` | Add an inline sprite and continue building |
 | `thenPlayerHead(player, hat?)` | Add a player's head, by name or UUID, and continue building |
@@ -135,7 +141,13 @@ A segment of text with uniform formatting.
 |----------|------|-------------|
 | `text` | string | The text content |
 | `color` | Color? | Color (named or RGB) |
+| `shadowColor` | number? | Shadow color as ARGB |
 | `style` | Style | Formatting flags |
+| `font` | string? | Font id, when not the default font |
+| `clickEvent` | object? | Click event, as in the game's JSON |
+| `hoverEvent` | object? | Hover event, as in the game's JSON |
+| `insertion` | string? | Shift-click insertion text |
+| `object` | object? | Inline sprite or player head |
 
 ### Color
 
@@ -309,6 +321,7 @@ options)`.
 | `modern` | Latest release's fonts, about 1.8 MB (default) |
 | `legacy` | Minecraft 1.8.9's font, about 0.9 MB |
 | `sprites` | Block and item textures for inline sprites, and the default player skins, about 0.9 MB |
+| `lang` | The game's English translations, so `translate` and `keybind` components show their text, about 0.1 MB (default) |
 | `serde` | Serialization support |
 
 Without `modern` or `legacy`, the crate parses and formats text only.
