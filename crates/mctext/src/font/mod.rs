@@ -30,6 +30,7 @@ pub const UNIFORM_FONT: &str = "minecraft:uniform";
 pub const ALT_FONT: &str = "minecraft:alt";
 pub const ILLAGER_ALT_FONT: &str = "minecraft:illageralt";
 
+const UNIFONT_PACK: &[u8] = include_bytes!("../../assets/unifont.zip");
 #[cfg(feature = "modern")]
 const MODERN_PACK: &[u8] = include_bytes!("../../assets/modern.zip");
 #[cfg(feature = "legacy")]
@@ -107,7 +108,7 @@ impl Font {
 
     #[cfg(feature = "modern")]
     pub fn modern_with(options: FontOptions) -> Result<Self, AssetError> {
-        let pack = Pack::from_zip(MODERN_PACK)?;
+        let pack = Pack::from_zip(MODERN_PACK)?.with_layer(Pack::from_zip(UNIFONT_PACK)?);
         #[cfg(feature = "sprites")]
         let pack = pack.with_layer(Pack::from_zip(SPRITES_PACK)?);
         Self::from_pack(&pack, options)
@@ -115,7 +116,8 @@ impl Font {
 
     #[cfg(feature = "legacy")]
     pub fn legacy() -> Result<Self, AssetError> {
-        let font = LegacyFont::load(&Pack::from_zip(LEGACY_PACK)?)?;
+        let pack = Pack::from_zip(LEGACY_PACK)?.with_layer(Pack::from_zip(UNIFONT_PACK)?);
+        let font = LegacyFont::load(&pack)?;
         Ok(Self::with_source(
             FontSource::Legacy(Box::new(font)),
             SpriteAtlases::default(),

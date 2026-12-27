@@ -319,7 +319,7 @@ options)`.
 | Feature | Description |
 |---------|-------------|
 | `modern` | Latest release's fonts, about 1.8 MB (default) |
-| `legacy` | Minecraft 1.8.9's font, about 0.9 MB |
+| `legacy` | Minecraft 1.8.9's font, about 0.9 MB, with unifont for characters 1.8.9 can't draw (the 1.6 MB unifont is shared with `modern`) |
 | `sprites` | Block and item textures for inline sprites, and the default player skins, about 0.9 MB |
 | `lang` | The game's English translations, so `translate` and `keybind` components show their text, about 0.1 MB (default) |
 | `serde` | Serialization support |

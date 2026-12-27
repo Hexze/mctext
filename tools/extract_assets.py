@@ -3,7 +3,8 @@ Build the game asset packs that mctext embeds.
 
 Each pack is a zip laid out like a resource pack (assets/<namespace>/...), holding
 only the files mctext reads: font definitions, the textures they reference, the
-unifont archives and the English translations. Zips are written deterministically so regenerating them
+unifont archives and the English translations. The main unifont archive is a
+pack of its own, shared by the modern font and the legacy font's fallback. Zips are written deterministically so regenerating them
 with unchanged inputs leaves git clean.
 
 Usage:
@@ -29,6 +30,7 @@ MODERN_FONTS = ["default", "alt", "illageralt", "uniform"]
 SPRITE_ATLASES = ["blocks", "items"]
 PLAYER_SKINS_FOLDER = "assets/minecraft/textures/entity/player/"
 LANGUAGE_FILE = "minecraft/lang/en_us.json"
+SHARED_UNIFONT = "minecraft:font/unifont.zip"
 ZIP_TIMESTAMP = (1980, 1, 1, 0, 0, 0)
 
 
@@ -97,7 +99,7 @@ def resource_path(resource_id: str, folder: str, suffix: str = "") -> str:
     return f"{namespace}/{folder}/{path}{suffix}"
 
 
-def build_modern(game: GameVersion) -> Pack:
+def build_modern(game: GameVersion, unifont: Pack) -> Pack:
     pack = Pack()
     pending = [f"minecraft:{name}" for name in MODERN_FONTS]
     seen = set()
@@ -110,11 +112,11 @@ def build_modern(game: GameVersion) -> Pack:
         definition = game.read(path)
         pack.add(path, definition)
         for provider in json.loads(definition)["providers"]:
-            add_provider_files(game, pack, provider, pending)
+            add_provider_files(game, pack, unifont, provider, pending)
     return pack
 
 
-def add_provider_files(game: GameVersion, pack: Pack, provider: dict, pending: list):
+def add_provider_files(game: GameVersion, pack: Pack, unifont: Pack, provider: dict, pending: list):
     kind = provider["type"]
     if kind == "reference":
         pending.append(provider["id"])
@@ -124,7 +126,8 @@ def add_provider_files(game: GameVersion, pack: Pack, provider: dict, pending: l
     elif kind == "unihex":
         namespace, path = provider["hex_file"].split(":", 1)
         full_path = f"{namespace}/{path}"
-        pack.add(full_path, game.read(full_path))
+        destination = unifont if provider["hex_file"] == SHARED_UNIFONT else pack
+        destination.add(full_path, game.read(full_path))
 
 
 def build_sprites(game: GameVersion) -> Pack:
@@ -181,7 +184,9 @@ def main():
 
     modern = GameVersion(args.version)
     print(f"modern: {modern.id}")
-    build_modern(modern).write(ASSETS_DIR / "modern.zip")
+    unifont = Pack()
+    build_modern(modern, unifont).write(ASSETS_DIR / "modern.zip")
+    unifont.write(ASSETS_DIR / "unifont.zip")
     build_sprites(modern).write(ASSETS_DIR / "sprites.zip")
     build_lang(modern).write(ASSETS_DIR / "lang.zip")
 

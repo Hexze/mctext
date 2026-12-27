@@ -25,6 +25,16 @@ impl UnihexGlyph {
     pub const SCALE: f32 = 0.5;
     pub const OFFSET: f32 = 0.5;
 
+    #[cfg(feature = "legacy")]
+    pub fn left(&self) -> u32 {
+        self.left
+    }
+
+    #[cfg(feature = "legacy")]
+    pub fn right(&self) -> u32 {
+        self.right
+    }
+
     pub fn width(&self) -> u32 {
         self.right + 1 - self.left
     }
