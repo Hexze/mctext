@@ -28,14 +28,8 @@ fn main() {
     let mut pixels = BACKGROUND.repeat(width as usize * height as usize);
     let mut canvas = Canvas::new(&mut pixels, width, height);
 
-    let layout_options = LayoutOptions {
-        max_width: Some(130.0),
-        ..LayoutOptions::default()
-    };
-    let render_options = RenderOptions {
-        scale: SCALE,
-        ..RenderOptions::default()
-    };
+    let layout_options = LayoutOptions::default().max_width(130.0);
+    let render_options = RenderOptions::default().scale(SCALE);
     for (text, y) in [(&legacy, 8.0), (&bold, 36.0), (&wrapped, 64.0)] {
         let layout = font.layout(text, &layout_options);
         font.render(&layout, &mut canvas, 10.0, y, &render_options);

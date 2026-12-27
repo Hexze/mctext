@@ -5,6 +5,7 @@ use crate::archive::read_zip;
 use crate::identifier;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum AssetError {
     Archive(String),
     MissingFile(String),

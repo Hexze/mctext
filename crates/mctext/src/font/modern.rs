@@ -13,6 +13,7 @@ use crate::pack::{AssetError, Pack, resource_path};
 
 const DEFAULT_BITMAP_HEIGHT: u32 = 8;
 const BASELINE: f32 = 7.0;
+const MAX_REFERENCE_DEPTH: usize = 64;
 
 pub(crate) struct ModernFonts {
     fonts: HashMap<String, ModernFont>,
@@ -140,6 +141,12 @@ impl Loader<'_> {
         if !self.resolving.insert(id.clone()) {
             return Ok(Vec::new());
         }
+        if self.resolving.len() > MAX_REFERENCE_DEPTH {
+            return Err(invalid_definition(
+                &id,
+                "font references are nested too deeply",
+            ));
+        }
         let providers = self.load_definition(&id)?;
         self.resolving.remove(&id);
         self.resolved.insert(id, providers.clone());
@@ -153,13 +160,17 @@ impl Loader<'_> {
             .get("providers")
             .and_then(Value::as_array)
             .ok_or_else(|| invalid_definition(&path, "missing providers list"))?;
-        let mut providers = Vec::new();
+        let mut providers: Vec<Arc<Provider>> = Vec::new();
         for entry in entries {
             let entry = entry
                 .as_object()
                 .ok_or_else(|| invalid_definition(&path, "provider is not an object"))?;
             if self.is_enabled(entry) {
-                providers.extend(self.load_provider(entry, &path)?);
+                for provider in self.load_provider(entry, &path)? {
+                    if !providers.iter().any(|known| Arc::ptr_eq(known, &provider)) {
+                        providers.push(provider);
+                    }
+                }
             }
         }
         Ok(providers)
@@ -244,6 +255,12 @@ fn load_bitmap(
     let columns = rows[0].len() as u32;
     let cell_width = sheet.width / columns;
     let cell_height = sheet.height / rows.len() as u32;
+    if cell_width == 0 || cell_height == 0 {
+        return Err(invalid_definition(
+            path,
+            "bitmap is smaller than its chars grid",
+        ));
+    }
     let scale = height as f32 / cell_height as f32;
 
     let mut cells = HashMap::new();
@@ -254,7 +271,7 @@ fn load_bitmap(
             }
             let (x, y) = (column * cell_width, row * cell_height);
             let drawn = sheet.drawn_width(x, y, cell_width, cell_height);
-            let advance = (0.5 + f64::from(drawn as f32 * scale)) as i32 + 1;
+            let advance = ((0.5 + f64::from(drawn as f32 * scale)) as i32).saturating_add(1);
             cells.insert(
                 character,
                 BitmapCell {
@@ -330,10 +347,17 @@ fn size_overrides(
                     .and_then(|v| u32::try_from(v).ok())
                     .ok_or_else(|| invalid_definition(path, "size override column is not a number"))
             };
+            let (left, right) = (column("left")?, column("right")?);
+            if left > right || right >= unihex::ROW_BITS {
+                return Err(invalid_definition(
+                    path,
+                    "size override columns are out of range",
+                ));
+            }
             Ok(SizeOverride {
                 range: bound("from")?..=bound("to")?,
-                left: column("left")?,
-                right: column("right")?,
+                left,
+                right,
             })
         })
         .collect()

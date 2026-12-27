@@ -4,7 +4,7 @@ use std::ops::RangeInclusive;
 use crate::archive::read_zip;
 use crate::pack::AssetError;
 
-const ROW_BITS: u32 = 32;
+pub(crate) const ROW_BITS: u32 = 32;
 const HEX_DIGITS_PER_COLUMN: usize = 4;
 const VALID_DIGIT_COUNTS: [usize; 4] = [32, 64, 96, 128];
 

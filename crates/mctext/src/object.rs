@@ -13,6 +13,7 @@ const UUID_GROUPS: [usize; 5] = [8, 4, 4, 4, 12];
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[non_exhaustive]
 pub enum TextObject {
     Sprite(Sprite),
     PlayerHead(PlayerHead),
@@ -27,6 +28,7 @@ pub struct Sprite {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[non_exhaustive]
 pub struct PlayerHead {
     pub profile: PlayerProfile,
     pub hat: bool,
@@ -34,6 +36,7 @@ pub struct PlayerHead {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[non_exhaustive]
 pub struct PlayerProfile {
     pub name: Option<String>,
     pub id: Option<Uuid>,
@@ -95,11 +98,17 @@ impl Sprite {
 }
 
 impl PlayerHead {
+    pub fn new(profile: PlayerProfile) -> Self {
+        Self { profile, hat: true }
+    }
+
     pub fn named(name: &str) -> Self {
-        Self {
-            profile: PlayerProfile::named(name),
-            hat: true,
-        }
+        Self::new(PlayerProfile::named(name))
+    }
+
+    pub fn with_hat(mut self, hat: bool) -> Self {
+        self.hat = hat;
+        self
     }
 }
 
@@ -119,6 +128,21 @@ impl PlayerProfile {
             },
             None => Self::named(player),
         }
+    }
+
+    pub fn with_id(mut self, id: Uuid) -> Self {
+        self.id = Some(id);
+        self
+    }
+
+    pub fn with_properties(mut self, properties: Vec<ProfileProperty>) -> Self {
+        self.properties = properties;
+        self
+    }
+
+    pub fn with_texture(mut self, texture: impl Into<String>) -> Self {
+        self.texture = Some(texture.into());
+        self
     }
 }
 

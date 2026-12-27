@@ -1,9 +1,8 @@
 use serde_json::{Map, Value};
 
 use super::ParseError;
-use super::read::{parse_uuid, parse_value, read_text};
-use crate::event::{ClickEvent, EntityTooltip, HoverEvent, ItemStack};
-use crate::text::{MCText, Span};
+use super::read::{Reader, parse_uuid, parse_value};
+use crate::event::{ClickEvent, EntityTooltip, HoverEvent, ItemStack, JsonData};
 
 type Object = Map<String, Value>;
 
@@ -18,9 +17,11 @@ pub(crate) fn parse_click_event(json: &str) -> Result<ClickEvent, ParseError> {
 pub(crate) fn parse_hover_event(json: &str) -> Result<HoverEvent, ParseError> {
     let value = parse_value(json)?;
     let event = value.as_object().ok_or(ParseError::InvalidEvent)?;
-    modern_hover_event(event)
-        .or_else(|| legacy_hover_event(event))
-        .ok_or(ParseError::InvalidEvent)
+    let mut reader = Reader::new();
+    let hover = modern_hover_event(event, &mut reader)
+        .or_else(|| legacy_hover_event(event, &mut reader))
+        .ok_or(ParseError::InvalidEvent)?;
+    reader.finish(hover)
 }
 
 pub(super) fn read_click_event(component: &Object) -> Option<ClickEvent> {
@@ -30,11 +31,11 @@ pub(super) fn read_click_event(component: &Object) -> Option<ClickEvent> {
     legacy_click_event(object_field(component, "clickEvent")?)
 }
 
-pub(super) fn read_hover_event(component: &Object) -> Option<HoverEvent> {
+pub(super) fn read_hover_event(component: &Object, reader: &mut Reader) -> Option<HoverEvent> {
     if let Some(event) = object_field(component, "hover_event") {
-        return modern_hover_event(event);
+        return modern_hover_event(event, reader);
     }
-    legacy_hover_event(object_field(component, "hoverEvent")?)
+    legacy_hover_event(object_field(component, "hoverEvent")?, reader)
 }
 
 fn modern_click_event(event: &Object) -> Option<ClickEvent> {
@@ -46,10 +47,10 @@ fn modern_click_event(event: &Object) -> Option<ClickEvent> {
         "suggest_command" => ClickEvent::SuggestCommand(string("command")?),
         "change_page" => ClickEvent::ChangePage(page_number(event.get("page")?)?),
         "copy_to_clipboard" => ClickEvent::CopyToClipboard(string("value")?),
-        "show_dialog" => ClickEvent::ShowDialog(event.get("dialog")?.clone()),
+        "show_dialog" => ClickEvent::ShowDialog(JsonData(event.get("dialog")?.clone())),
         "custom" => ClickEvent::Custom {
             id: string("id")?,
-            payload: event.get("payload").cloned(),
+            payload: event.get("payload").cloned().map(JsonData),
         },
         _ => return None,
     })
@@ -69,23 +70,23 @@ fn legacy_click_event(event: &Object) -> Option<ClickEvent> {
     })
 }
 
-fn modern_hover_event(event: &Object) -> Option<HoverEvent> {
+fn modern_hover_event(event: &Object, reader: &mut Reader) -> Option<HoverEvent> {
     Some(match action(event)? {
-        "show_text" => HoverEvent::ShowText(component_text(event.get("value")?)),
+        "show_text" => HoverEvent::ShowText(reader.text(event.get("value")?)),
         "show_item" => HoverEvent::ShowItem(item_stack(event, event.get("components"))?),
         "show_entity" => HoverEvent::ShowEntity(EntityTooltip {
             entity_type: string_field(event, "id")?,
             uuid: parse_uuid(event.get("uuid")?)?,
-            name: event.get("name").map(component_text),
+            name: event.get("name").map(|name| reader.text(name)),
         }),
         _ => return None,
     })
 }
 
-fn legacy_hover_event(event: &Object) -> Option<HoverEvent> {
+fn legacy_hover_event(event: &Object, reader: &mut Reader) -> Option<HoverEvent> {
     let contents = event.get("contents").or_else(|| event.get("value"))?;
     Some(match action(event)? {
-        "show_text" => HoverEvent::ShowText(component_text(contents)),
+        "show_text" => HoverEvent::ShowText(reader.text(contents)),
         "show_item" => HoverEvent::ShowItem(match contents {
             Value::String(id) => ItemStack::new(id),
             Value::Object(item) => item_stack(item, None)?,
@@ -96,7 +97,7 @@ fn legacy_hover_event(event: &Object) -> Option<HoverEvent> {
             HoverEvent::ShowEntity(EntityTooltip {
                 entity_type: string_field(entity, "type")?,
                 uuid: parse_uuid(entity.get("id")?)?,
-                name: entity.get("name").map(component_text),
+                name: entity.get("name").map(|name| reader.text(name)),
             })
         }
         _ => return None,
@@ -111,12 +112,8 @@ fn item_stack(item: &Object, components: Option<&Value>) -> Option<ItemStack> {
     Some(ItemStack {
         id: string_field(item, "id")?,
         count,
-        components: components.cloned(),
+        components: components.cloned().map(JsonData),
     })
-}
-
-fn component_text(value: &Value) -> MCText {
-    read_text(value, &Span::default())
 }
 
 fn page_number(value: &Value) -> Option<u32> {

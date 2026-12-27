@@ -10,6 +10,8 @@ Minecraft text formatting, parsing, and rendering library. Features all the exac
 | Python | `mctext` | [PyPI](https://pypi.org/project/mctext) |
 | JavaScript | `@hexze/mctext` | [npm](https://npmjs.com/package/@hexze/mctext) |
 
+Upgrading from 1.3? See the [changelog](CHANGELOG.md) for what changed.
+
 ## Features
 
 - **Builder API** - Fluent interface for constructing formatted text
@@ -223,7 +225,7 @@ let text = MCText::new()
 
 let font = Font::modern()?;
 let layout = font.layout(&text, &LayoutOptions::default());
-let image = font.render_image(&layout, &RenderOptions { scale: 2.0, ..Default::default() });
+let image = font.render_image(&layout, &RenderOptions::default().scale(2.0))?;
 // image.pixels holds RGBA data, image.width × image.height
 ```
 

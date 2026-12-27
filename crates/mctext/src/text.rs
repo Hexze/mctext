@@ -1,5 +1,7 @@
 use std::fmt;
 use std::ops::{Add, AddAssign};
+use std::str::Chars;
+use std::sync::Arc;
 
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
@@ -13,6 +15,7 @@ use crate::style::{RESET_CODE, Style, is_reset_code};
 pub const FORMAT_SIGN: char = '\u{00A7}';
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum LegacyError {
     RgbColor(TextColor),
     Object(Box<TextObject>),
@@ -34,6 +37,7 @@ impl std::error::Error for LegacyError {}
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
+#[non_exhaustive]
 pub struct Span {
     pub text: String,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
@@ -46,7 +50,7 @@ pub struct Span {
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub click_event: Option<ClickEvent>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
-    pub hover_event: Option<HoverEvent>,
+    pub hover_event: Option<Arc<HoverEvent>>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub insertion: Option<String>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
@@ -69,6 +73,12 @@ pub struct MCText {
 pub struct SpanBuilder {
     mctext: MCText,
     span: Span,
+}
+
+pub(crate) struct LegacySpans<'a> {
+    characters: Chars<'a>,
+    template: &'a Span,
+    current: Formatting,
 }
 
 impl Span {
@@ -165,7 +175,7 @@ impl MCText {
             ..Span::default()
         };
         Self {
-            spans: parse_legacy(text, &template),
+            spans: parse_legacy(text, &template).collect(),
         }
     }
 
@@ -179,10 +189,6 @@ impl MCText {
 
     pub(crate) fn push(&mut self, span: Span) {
         self.spans.push(span);
-    }
-
-    pub(crate) fn extend(&mut self, spans: impl IntoIterator<Item = Span>) {
-        self.spans.extend(spans);
     }
 
     pub fn span(self, text: impl Into<String>) -> SpanBuilder {
@@ -300,7 +306,7 @@ impl SpanBuilder {
     }
 
     pub fn hover_event(mut self, event: HoverEvent) -> Self {
-        self.span.hover_event = Some(event);
+        self.span.hover_event = Some(Arc::new(event));
         self
     }
 
@@ -332,6 +338,29 @@ impl SpanBuilder {
             mctext: self.mctext,
             span: next,
         }
+    }
+}
+
+impl Iterator for LegacySpans<'_> {
+    type Item = Span;
+
+    fn next(&mut self) -> Option<Span> {
+        let mut text = String::new();
+        while let Some(character) = self.characters.next() {
+            if character != FORMAT_SIGN {
+                text.push(character);
+                continue;
+            }
+            let Some(code) = self.characters.next() else {
+                break;
+            };
+            let formatting = self.current;
+            self.current = formatting.apply_code(code, self.template.formatting());
+            if !text.is_empty() {
+                return Some(formatted_span(self.template, formatting, text));
+            }
+        }
+        (!text.is_empty()).then(|| formatted_span(self.template, self.current, text))
     }
 }
 
@@ -395,33 +424,12 @@ pub fn strip_codes(text: &str) -> String {
     result
 }
 
-pub(crate) fn parse_legacy(text: &str, template: &Span) -> Vec<Span> {
-    let base = template.formatting();
-    let mut spans = Vec::new();
-    let mut current = base;
-    let mut pending = String::new();
-    let mut chars = text.chars();
-    while let Some(character) = chars.next() {
-        if character != FORMAT_SIGN {
-            pending.push(character);
-            continue;
-        }
-        let Some(code) = chars.next() else {
-            break;
-        };
-        if !pending.is_empty() {
-            spans.push(formatted_span(
-                template,
-                current,
-                std::mem::take(&mut pending),
-            ));
-        }
-        current = current.apply_code(code, base);
+pub(crate) fn parse_legacy<'a>(text: &'a str, template: &'a Span) -> LegacySpans<'a> {
+    LegacySpans {
+        characters: text.chars(),
+        template,
+        current: template.formatting(),
     }
-    if !pending.is_empty() {
-        spans.push(formatted_span(template, current, pending));
-    }
-    spans
 }
 
 fn formatted_span(template: &Span, formatting: Formatting, text: String) -> Span {

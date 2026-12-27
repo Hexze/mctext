@@ -10,6 +10,7 @@ pub const LINE_HEIGHT: f32 = 9.0;
 pub const SPRITE_SIZE: f32 = 8.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum TextAlign {
     #[default]
     Left,
@@ -18,6 +19,7 @@ pub enum TextAlign {
 }
 
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct LayoutOptions {
     pub max_width: Option<f32>,
     pub align: TextAlign,
@@ -26,6 +28,7 @@ pub struct LayoutOptions {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct PlacedGlyph {
     pub character: char,
     pub font: Option<String>,
@@ -39,6 +42,7 @@ pub struct PlacedGlyph {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct PlacedEffect {
     pub left: f32,
     pub top: f32,
@@ -50,6 +54,7 @@ pub struct PlacedEffect {
 }
 
 #[derive(Debug, Clone, Default)]
+#[non_exhaustive]
 pub struct TextLayout {
     pub glyphs: Vec<PlacedGlyph>,
     pub effects: Vec<PlacedEffect>,
@@ -80,6 +85,28 @@ impl Default for LayoutOptions {
             color: TextColor::default(),
             obfuscation_seed: 0,
         }
+    }
+}
+
+impl LayoutOptions {
+    pub fn max_width(mut self, max_width: impl Into<Option<f32>>) -> Self {
+        self.max_width = max_width.into();
+        self
+    }
+
+    pub fn align(mut self, align: TextAlign) -> Self {
+        self.align = align;
+        self
+    }
+
+    pub fn color(mut self, color: impl Into<TextColor>) -> Self {
+        self.color = color.into();
+        self
+    }
+
+    pub fn obfuscation_seed(mut self, seed: u64) -> Self {
+        self.obfuscation_seed = seed;
+        self
     }
 }
 

@@ -12,7 +12,7 @@ mod unihex;
 
 pub use glyph::{Glyph, GlyphImage};
 pub use layout::{LINE_HEIGHT, LayoutOptions, PlacedEffect, PlacedGlyph, TextAlign, TextLayout};
-pub use render::{Bounds, Canvas, RenderOptions, Sampling, TextImage};
+pub use render::{Bounds, Canvas, RenderError, RenderOptions, Sampling, TextImage};
 pub use skins::Skins;
 
 use atlas::SpriteAtlases;
@@ -70,6 +70,7 @@ const LEGACY_RULES: DrawRules = DrawRules {
 };
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct FontOptions {
     pub uniform: bool,
     pub japanese_variants: bool,
@@ -98,6 +99,18 @@ enum FontSource {
     Modern(ModernFonts),
     #[cfg(feature = "legacy")]
     Legacy(Box<LegacyFont>),
+}
+
+impl FontOptions {
+    pub fn uniform(mut self, uniform: bool) -> Self {
+        self.uniform = uniform;
+        self
+    }
+
+    pub fn japanese_variants(mut self, japanese_variants: bool) -> Self {
+        self.japanese_variants = japanese_variants;
+        self
+    }
 }
 
 impl Font {

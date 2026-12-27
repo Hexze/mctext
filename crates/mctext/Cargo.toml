@@ -14,7 +14,7 @@ categories = ["game-development", "text-processing", "rendering"]
 
 [features]
 default = ["modern", "lang"]
-serde = []
+serde = ["serde/rc"]
 lang = ["dep:zip"]
 font = ["dep:zip", "dep:png", "dep:md5"]
 modern = ["font"]

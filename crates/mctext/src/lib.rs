@@ -14,7 +14,7 @@ mod text;
 mod translate;
 
 pub use color::{NamedColor, TextColor};
-pub use event::{ClickEvent, EntityTooltip, HoverEvent, ItemStack};
+pub use event::{ClickEvent, EntityTooltip, HoverEvent, ItemStack, JsonData};
 pub use json::ParseError;
 pub use object::{
     BLOCKS_ATLAS, OBJECT_PLACEHOLDER, PlayerHead, PlayerProfile, ProfileProperty, Sprite,
@@ -26,8 +26,8 @@ pub use text::{FORMAT_SIGN, Formatting, LegacyError, MCText, Span, SpanBuilder, 
 #[cfg(feature = "font")]
 pub use font::{
     ALT_FONT, Bounds, Canvas, DEFAULT_FONT, Font, FontOptions, Glyph, GlyphImage, ILLAGER_ALT_FONT,
-    LINE_HEIGHT, LayoutOptions, PlacedEffect, PlacedGlyph, RenderOptions, Sampling, Skins,
-    TextAlign, TextImage, TextLayout, UNIFORM_FONT,
+    LINE_HEIGHT, LayoutOptions, PlacedEffect, PlacedGlyph, RenderError, RenderOptions, Sampling,
+    Skins, TextAlign, TextImage, TextLayout, UNIFORM_FONT,
 };
 #[cfg(feature = "font")]
 pub use pack::{AssetError, Pack};

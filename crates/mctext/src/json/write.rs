@@ -146,6 +146,10 @@ pub(crate) fn write_hover_event(event: &HoverEvent) -> String {
     to_json_string(&hover_event(event))
 }
 
+pub(super) fn size_without_hover(span: &Span) -> usize {
+    to_json_string(&component_without_hover(span)).len()
+}
+
 fn to_json_string(value: &impl Serialize) -> String {
     serde_json::to_string(value).expect("text components always serialize")
 }
@@ -162,6 +166,13 @@ fn text_component(text: &MCText) -> Component<'_> {
 
 fn span_component(span: &Span) -> Component<'_> {
     Component {
+        hover_event: span.hover_event.as_deref().map(hover_event),
+        ..component_without_hover(span)
+    }
+}
+
+fn component_without_hover(span: &Span) -> Component<'_> {
+    Component {
         color: span.color.map(color_name),
         shadow_color: span.shadow_color.map(|argb| argb as i32),
         bold: span.style.bold,
@@ -171,7 +182,6 @@ fn span_component(span: &Span) -> Component<'_> {
         obfuscated: span.style.obfuscated,
         font: span.font.as_deref(),
         click_event: span.click_event.as_ref().map(click_event),
-        hover_event: span.hover_event.as_ref().map(hover_event),
         insertion: span.insertion.as_deref(),
         ..unstyled(content(span))
     }
@@ -241,10 +251,10 @@ fn click_event(event: &ClickEvent) -> ClickEventJson<'_> {
         ClickEvent::SuggestCommand(command) => ClickEventJson::SuggestCommand { command },
         ClickEvent::ChangePage(page) => ClickEventJson::ChangePage { page: *page },
         ClickEvent::CopyToClipboard(value) => ClickEventJson::CopyToClipboard { value },
-        ClickEvent::ShowDialog(dialog) => ClickEventJson::ShowDialog { dialog },
+        ClickEvent::ShowDialog(dialog) => ClickEventJson::ShowDialog { dialog: &dialog.0 },
         ClickEvent::Custom { id, payload } => ClickEventJson::Custom {
             id,
-            payload: payload.as_ref(),
+            payload: payload.as_ref().map(|payload| &payload.0),
         },
     }
 }
@@ -261,7 +271,7 @@ fn hover_event(event: &HoverEvent) -> HoverEventJson<'_> {
         }) => HoverEventJson::Item {
             id,
             count: *count,
-            components: components.as_ref(),
+            components: components.as_ref().map(|components| &components.0),
         },
         HoverEvent::ShowEntity(EntityTooltip {
             entity_type,

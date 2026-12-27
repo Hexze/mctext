@@ -36,13 +36,13 @@ def modern_version() -> str:
     raise ValueError(f"no modern version in {VERSIONS_FILE}")
 
 
-def render(font: mctext.Font, text: str, scale: int) -> Image.Image:
-    result = font.render(mctext.parse(text), scale=scale)
+def render(font: mctext.Font, text: mctext.MCText, scale: int) -> Image.Image:
+    result = font.render(text, scale=scale)
     return Image.frombytes("RGBA", (result.width, result.height), result.data)
 
 
 def paste(canvas: Image.Image, font: mctext.Font, text: str, x: int, y: int, scale: int = TEXT_SCALE):
-    rendered = render(font, text, scale)
+    rendered = render(font, mctext.parse(text), scale)
     canvas.alpha_composite(rendered, (x, y))
     return rendered.width
 
@@ -55,10 +55,10 @@ def draw_column(canvas: Image.Image, font: mctext.Font, title: str, x: int):
         paste(canvas, font, line, x, y)
 
 
-def draw_special_font(canvas: Image.Image, label_font: mctext.Font, font_id: str, title: str, color: str, x: int, y: int):
-    paste(canvas, label_font, f"§7{title}", x, y)
-    special = mctext.Font.modern(font_id)
-    sample = render(special, f"{color}abcdefghij", TEXT_SCALE)
+def draw_special_font(canvas: Image.Image, font: mctext.Font, font_id: str, title: str, color: str, x: int, y: int):
+    paste(canvas, font, f"§7{title}", x, y)
+    special = mctext.MCText().span("abcdefghij").color(color).font(font_id).build()
+    sample = render(font, special, TEXT_SCALE)
     canvas.alpha_composite(sample, (x + COLUMN_WIDTH - sample.width - 5, y))
 
 
@@ -92,8 +92,8 @@ def create_showcase():
     draw_column(canvas, legacy, "Legacy (1.8.9)", PADDING * 2 + COLUMN_WIDTH)
 
     right = PADDING * 3 + COLUMN_WIDTH * 2
-    draw_special_font(canvas, modern, "minecraft:illageralt", "Illager", "§c", right, PADDING)
-    draw_special_font(canvas, modern, "minecraft:alt", "Enchanting", "§a", right, PADDING + LINE_HEIGHT)
+    draw_special_font(canvas, modern, "minecraft:illageralt", "Illager", "red", right, PADDING)
+    draw_special_font(canvas, modern, "minecraft:alt", "Enchanting", "green", right, PADDING + LINE_HEIGHT)
     draw_metrics(canvas, modern, right, PADDING + LINE_HEIGHT * 3 + 6)
 
     output = PROJECT_DIR / "showcase.png"

@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::sync::OnceLock;
 
 use serde_json::{Map, Value};
 
@@ -16,10 +15,8 @@ pub(crate) struct SpriteAtlases {
 }
 
 struct SpriteEntry {
-    png: Vec<u8>,
-    path: String,
+    texture: RgbaImage,
     animation: Animation,
-    texture: OnceLock<RgbaImage>,
 }
 
 struct Animation {
@@ -79,31 +76,27 @@ impl SpriteAtlases {
 
 impl SpriteEntry {
     fn read(pack: &Pack, path: &str) -> Result<Self, AssetError> {
-        let png = pack.read(path)?.to_vec();
-        let (width, height) = RgbaImage::dimensions(&png, path)?;
+        let texture = RgbaImage::decode(pack.read(path)?, path)?;
         let metadata_path = format!("{path}.mcmeta");
         let metadata = match pack.read(&metadata_path) {
             Ok(bytes) => Some(parse_object(bytes, &metadata_path)?),
             Err(AssetError::MissingFile(_)) => None,
             Err(error) => return Err(error),
         };
-        let animation = Animation::parse(metadata.as_ref(), width, height, &metadata_path)?;
-        Ok(Self {
-            png,
-            path: path.to_string(),
-            animation,
-            texture: OnceLock::new(),
-        })
+        let animation = Animation::parse(
+            metadata.as_ref(),
+            texture.width,
+            texture.height,
+            &metadata_path,
+        )?;
+        Ok(Self { texture, animation })
     }
 
     fn frame(&self, tick: u32) -> SpriteFrame<'_> {
-        let image = self.texture.get_or_init(|| {
-            RgbaImage::decode(&self.png, &self.path).expect("sprite header checked when loaded")
-        });
         let animation = &self.animation;
         let (current, blend) = animation.frame_at(tick);
         SpriteFrame {
-            image,
+            image: &self.texture,
             width: animation.frame_width,
             height: animation.frame_height,
             current: animation.origin(current),
@@ -184,7 +177,7 @@ fn u32_field(section: &Map<String, Value>, key: &str) -> Option<u32> {
     section
         .get(key)
         .and_then(Value::as_u64)
-        .map(|value| value as u32)
+        .and_then(|value| u32::try_from(value).ok())
 }
 
 fn frame_size(
@@ -200,7 +193,7 @@ fn frame_size(
             (None, Some(h)) => (width, h),
             (None, None) => (width.min(height), width.min(height)),
         };
-    let divides = |size: u32, frame: u32| frame != 0 && size % frame == 0;
+    let divides = |size: u32, frame: u32| frame != 0 && size.is_multiple_of(frame);
     if !divides(width, frame_width) || !divides(height, frame_height) {
         return Err(invalid(path, "frame size does not divide the texture"));
     }
@@ -230,21 +223,27 @@ fn listed_frames(
     if frames.is_empty() || frames.iter().any(out_of_range) {
         return Err(invalid(path, "animation frame out of range"));
     }
+    let period = frames
+        .iter()
+        .try_fold(0u32, |total, frame| total.checked_add(frame.time));
+    if period.is_none() {
+        return Err(invalid(path, "animation is too long"));
+    }
     Ok(frames)
 }
 
 fn parse_frame(entry: &Value, default_time: u32) -> Option<Frame> {
     match entry {
         Value::Number(index) => Some(Frame {
-            index: index.as_u64()? as u32,
+            index: u32::try_from(index.as_u64()?).ok()?,
             time: default_time,
         }),
         Value::Object(frame) => Some(Frame {
-            index: frame.get("index")?.as_u64()? as u32,
-            time: frame
-                .get("time")
-                .and_then(Value::as_u64)
-                .map_or(default_time, |t| t as u32),
+            index: u32_field(frame, "index")?,
+            time: match frame.get("time") {
+                None => default_time,
+                Some(_) => u32_field(frame, "time")?,
+            },
         }),
         _ => None,
     }

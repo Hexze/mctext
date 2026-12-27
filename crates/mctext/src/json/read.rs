@@ -1,8 +1,13 @@
+use std::borrow::Cow;
+use std::sync::Arc;
+
 use serde_json::{Map, Value};
 
 use super::ParseError;
 use super::events::{read_click_event, read_hover_event};
+use super::write::size_without_hover;
 use crate::color::TextColor;
+use crate::event::HoverEvent;
 use crate::object::{
     BLOCKS_ATLAS, OBJECT_PLACEHOLDER, PlayerHead, PlayerProfile, ProfileProperty, Sprite,
     TextObject, Uuid,
@@ -11,18 +16,23 @@ use crate::style::Style;
 use crate::text::{MCText, Span, parse_legacy};
 use crate::translate::{self, TemplatePart};
 
+const MAX_EXPANDED_SIZE: usize = 8 * 1024 * 1024;
+
+pub(super) struct Reader {
+    remaining: usize,
+    exceeded: bool,
+    measured_hover: Option<(Arc<HoverEvent>, usize)>,
+}
+
 pub(crate) fn parse(json: &str) -> Result<MCText, ParseError> {
-    Ok(read_text(&parse_value(json)?, &Span::default()))
+    let value = parse_value(json)?;
+    let mut reader = Reader::new();
+    let text = reader.text(&value);
+    reader.finish(text)
 }
 
-pub(super) fn parse_value(json: &str) -> Result<Value, ParseError> {
+pub(crate) fn parse_value(json: &str) -> Result<Value, ParseError> {
     serde_json::from_str(json).map_err(|error| ParseError::InvalidJson(error.to_string()))
-}
-
-pub(super) fn read_text(value: &Value, parent: &Span) -> MCText {
-    let mut text = MCText::new();
-    read_component(value, parent, &mut text);
-    text
 }
 
 pub(super) fn parse_uuid(value: &Value) -> Option<Uuid> {
@@ -39,72 +49,197 @@ pub(super) fn parse_uuid(value: &Value) -> Option<Uuid> {
     }
 }
 
-fn read_component(value: &Value, parent: &Span, text: &mut MCText) -> Span {
-    match value {
-        Value::String(content) => {
-            text.extend(parse_legacy(content, parent));
-            parent.clone()
+impl Reader {
+    pub fn new() -> Self {
+        Self {
+            remaining: MAX_EXPANDED_SIZE,
+            exceeded: false,
+            measured_hover: None,
         }
-        Value::Array(items) => read_array(items, parent, text),
-        Value::Object(component) => {
-            let style = inherit_style(component, parent);
-            read_contents(component, &style, text);
-            for child in component
-                .get("extra")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-            {
-                read_component(child, &style, text);
+    }
+
+    pub fn text(&mut self, value: &Value) -> MCText {
+        let mut text = MCText::new();
+        self.component(value, &Span::default(), &mut text);
+        text
+    }
+
+    pub fn finish<T>(self, read: T) -> Result<T, ParseError> {
+        if self.exceeded {
+            return Err(ParseError::TooLarge);
+        }
+        Ok(read)
+    }
+
+    fn component<'a>(
+        &mut self,
+        value: &Value,
+        parent: &'a Span,
+        text: &mut MCText,
+    ) -> Cow<'a, Span> {
+        match value {
+            Value::String(content) => {
+                self.extend(text, parse_legacy(content, parent));
+                Cow::Borrowed(parent)
             }
-            style
+            Value::Array(items) => self.array(items, parent, text),
+            Value::Object(component) if !self.exceeded => {
+                let style = self.inherit_style(component, parent);
+                self.charge(&style);
+                self.contents(component, &style, text);
+                let children = component.get("extra").and_then(Value::as_array);
+                for child in children.into_iter().flatten() {
+                    self.component(child, &style, text);
+                }
+                Cow::Owned(style)
+            }
+            _ => Cow::Borrowed(parent),
         }
-        _ => parent.clone(),
     }
-}
 
-fn read_array(items: &[Value], parent: &Span, text: &mut MCText) -> Span {
-    let Some((first, siblings)) = items.split_first() else {
-        return parent.clone();
-    };
-    let style = read_component(first, parent, text);
-    for sibling in siblings {
-        read_component(sibling, &style, text);
+    fn array<'a>(&mut self, items: &[Value], parent: &'a Span, text: &mut MCText) -> Cow<'a, Span> {
+        let Some((first, siblings)) = items.split_first() else {
+            return Cow::Borrowed(parent);
+        };
+        let style = self.component(first, parent, text);
+        for sibling in siblings {
+            self.component(sibling, &style, text);
+        }
+        style
     }
-    style
-}
 
-fn inherit_style(component: &Map<String, Value>, parent: &Span) -> Span {
-    let flag = |key: &str, inherited: bool| {
-        component
-            .get(key)
-            .and_then(Value::as_bool)
-            .unwrap_or(inherited)
-    };
-    let string = |key: &str| component.get(key).and_then(Value::as_str);
-    Span {
-        text: String::new(),
-        color: string("color").and_then(TextColor::parse).or(parent.color),
-        shadow_color: component
-            .get("shadow_color")
-            .and_then(read_argb)
-            .or(parent.shadow_color),
-        style: Style {
-            bold: flag("bold", parent.style.bold),
-            italic: flag("italic", parent.style.italic),
-            underlined: flag("underlined", parent.style.underlined),
-            strikethrough: flag("strikethrough", parent.style.strikethrough),
-            obfuscated: flag("obfuscated", parent.style.obfuscated),
-        },
-        font: string("font")
-            .map(str::to_string)
-            .or_else(|| parent.font.clone()),
-        click_event: read_click_event(component).or_else(|| parent.click_event.clone()),
-        hover_event: read_hover_event(component).or_else(|| parent.hover_event.clone()),
-        insertion: string("insertion")
-            .map(str::to_string)
-            .or_else(|| parent.insertion.clone()),
-        object: None,
+    fn inherit_style(&mut self, component: &Map<String, Value>, parent: &Span) -> Span {
+        let flag = |key: &str, inherited: bool| {
+            component
+                .get(key)
+                .and_then(Value::as_bool)
+                .unwrap_or(inherited)
+        };
+        let string = |key: &str| component.get(key).and_then(Value::as_str);
+        Span {
+            text: String::new(),
+            color: string("color").and_then(TextColor::parse).or(parent.color),
+            shadow_color: component
+                .get("shadow_color")
+                .and_then(read_argb)
+                .or(parent.shadow_color),
+            style: Style {
+                bold: flag("bold", parent.style.bold),
+                italic: flag("italic", parent.style.italic),
+                underlined: flag("underlined", parent.style.underlined),
+                strikethrough: flag("strikethrough", parent.style.strikethrough),
+                obfuscated: flag("obfuscated", parent.style.obfuscated),
+            },
+            font: string("font")
+                .map(str::to_string)
+                .or_else(|| parent.font.clone()),
+            click_event: read_click_event(component).or_else(|| parent.click_event.clone()),
+            hover_event: read_hover_event(component, self)
+                .map(Arc::new)
+                .or_else(|| parent.hover_event.clone()),
+            insertion: string("insertion")
+                .map(str::to_string)
+                .or_else(|| parent.insertion.clone()),
+            object: None,
+        }
+    }
+
+    fn contents(&mut self, component: &Map<String, Value>, style: &Span, text: &mut MCText) {
+        let string = |key: &str| component.get(key).and_then(Value::as_str);
+        if let Some(content) = string("text") {
+            self.extend(text, parse_legacy(content, style));
+        } else if let Some(key) = string("translate") {
+            self.translation(component, key, style, text);
+        } else if let Some(selector) = string("selector") {
+            self.extend(text, parse_legacy(selector, style));
+        } else if let Some(key) = string("keybind") {
+            self.extend(text, parse_legacy(&translate::keybind(key), style));
+        } else if let Some(object) = text_object(component) {
+            let span = Span {
+                object: Some(object),
+                ..style.with_text(OBJECT_PLACEHOLDER)
+            };
+            self.extend(text, [span]);
+        } else if let Some(fallback) = component.get("fallback").filter(|_| is_object(component)) {
+            self.component(fallback, style, text);
+        }
+    }
+
+    fn translation(
+        &mut self,
+        component: &Map<String, Value>,
+        key: &str,
+        style: &Span,
+        text: &mut MCText,
+    ) {
+        let fallback = component.get("fallback").and_then(Value::as_str);
+        let arguments = component
+            .get("with")
+            .and_then(Value::as_array)
+            .map_or(&[][..], Vec::as_slice);
+        let template = translate::lookup(key).or(fallback).unwrap_or(key);
+        let Some(parts) = translate::decompose(template, arguments.len()) else {
+            self.extend(text, parse_legacy(template, style));
+            return;
+        };
+        let arguments: Vec<MCText> = arguments
+            .iter()
+            .map(|argument| self.argument(argument, style))
+            .collect();
+        for part in parts {
+            match part {
+                TemplatePart::Literal(literal) => self.extend(text, parse_legacy(literal, style)),
+                TemplatePart::Argument(index) => {
+                    self.extend(text, arguments[index].spans().iter().cloned());
+                }
+            }
+        }
+    }
+
+    fn argument(&mut self, argument: &Value, style: &Span) -> MCText {
+        let mut text = MCText::new();
+        match argument {
+            Value::Number(_) | Value::Bool(_) => {
+                self.extend(&mut text, parse_legacy(&argument.to_string(), style));
+            }
+            component => {
+                self.component(component, style, &mut text);
+            }
+        }
+        text
+    }
+
+    fn extend(&mut self, text: &mut MCText, spans: impl IntoIterator<Item = Span>) {
+        let mut spans = spans.into_iter();
+        while !self.exceeded
+            && let Some(span) = spans.next()
+        {
+            self.charge(&span);
+            text.push(span);
+        }
+    }
+
+    fn charge(&mut self, span: &Span) {
+        let hover_size = span
+            .hover_event
+            .as_ref()
+            .map_or(0, |hover| self.hover_size(hover));
+        let size = size_without_hover(span).saturating_add(hover_size);
+        match self.remaining.checked_sub(size) {
+            Some(remaining) => self.remaining = remaining,
+            None => self.exceeded = true,
+        }
+    }
+
+    fn hover_size(&mut self, hover: &Arc<HoverEvent>) -> usize {
+        match &self.measured_hover {
+            Some((measured, size)) if Arc::ptr_eq(measured, hover) => *size,
+            _ => {
+                let size = hover.to_json().len();
+                self.measured_hover = Some((hover.clone(), size));
+                size
+            }
+        }
     }
 }
 
@@ -122,59 +257,10 @@ fn read_argb(value: &Value) -> Option<u32> {
     Some(byte(alpha) << 24 | byte(red) << 16 | byte(green) << 8 | byte(blue))
 }
 
-fn read_contents(component: &Map<String, Value>, style: &Span, text: &mut MCText) {
-    let string = |key: &str| component.get(key).and_then(Value::as_str);
-    if let Some(content) = string("text") {
-        text.extend(parse_legacy(content, style));
-    } else if let Some(key) = string("translate") {
-        read_translation(component, key, style, text);
-    } else if let Some(selector) = string("selector") {
-        text.extend(parse_legacy(selector, style));
-    } else if let Some(key) = string("keybind") {
-        text.extend(parse_legacy(&translate::keybind(key), style));
-    } else if let Some(object) = text_object(component) {
-        text.push(Span {
-            object: Some(object),
-            ..style.with_text(OBJECT_PLACEHOLDER)
-        });
-    } else if let Some(fallback) = component.get("fallback").filter(|_| is_object(component)) {
-        read_component(fallback, style, text);
-    }
-}
-
 fn is_object(component: &Map<String, Value>) -> bool {
     ["object", "sprite", "player"]
         .iter()
         .any(|key| component.contains_key(*key))
-}
-
-fn read_translation(component: &Map<String, Value>, key: &str, style: &Span, text: &mut MCText) {
-    let fallback = component.get("fallback").and_then(Value::as_str);
-    let arguments = component
-        .get("with")
-        .and_then(Value::as_array)
-        .map_or(&[][..], Vec::as_slice);
-    let template = translate::lookup(key).or(fallback).unwrap_or(key);
-    let Some(parts) = translate::decompose(template, arguments.len()) else {
-        text.extend(parse_legacy(template, style));
-        return;
-    };
-    for part in parts {
-        match part {
-            TemplatePart::Literal(literal) => text.extend(parse_legacy(literal, style)),
-            TemplatePart::Argument(index) => read_argument(&arguments[index], style, text),
-        }
-    }
-}
-
-fn read_argument(argument: &Value, style: &Span, text: &mut MCText) {
-    match argument {
-        Value::Number(number) => text.extend(parse_legacy(&number.to_string(), style)),
-        Value::Bool(flag) => text.extend(parse_legacy(&flag.to_string(), style)),
-        component => {
-            read_component(component, style, text);
-        }
-    }
 }
 
 fn text_object(component: &Map<String, Value>) -> Option<TextObject> {

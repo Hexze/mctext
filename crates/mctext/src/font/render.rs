@@ -1,3 +1,4 @@
+use std::fmt;
 use std::ops::Range;
 
 use super::Font;
@@ -15,8 +16,10 @@ const AREA_SAMPLES_PER_AXIS: u32 = 4;
 const OBJECT_TOP: f32 = -1.0;
 const OBJECT_SHADOW_OFFSET: f32 = 1.0;
 const PIXEL_CENTER: f32 = 0.5;
+const MAX_IMAGE_PIXELS: f64 = (1u64 << 26) as f64;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum Sampling {
     #[default]
     Nearest,
@@ -24,12 +27,20 @@ pub enum Sampling {
 }
 
 #[derive(Clone, Copy)]
+#[non_exhaustive]
 pub struct RenderOptions<'a> {
     pub scale: f32,
     pub shadow: bool,
     pub sampling: Sampling,
     pub tick: u32,
     pub skins: Option<&'a Skins>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub enum RenderError {
+    InvalidScale(f32),
+    ImageTooLarge { width: f32, height: f32 },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -88,11 +99,53 @@ impl Default for RenderOptions<'_> {
     }
 }
 
+impl<'a> RenderOptions<'a> {
+    pub fn scale(mut self, scale: f32) -> Self {
+        self.scale = scale;
+        self
+    }
+
+    pub fn shadow(mut self, shadow: bool) -> Self {
+        self.shadow = shadow;
+        self
+    }
+
+    pub fn sampling(mut self, sampling: Sampling) -> Self {
+        self.sampling = sampling;
+        self
+    }
+
+    pub fn tick(mut self, tick: u32) -> Self {
+        self.tick = tick;
+        self
+    }
+
+    pub fn skins(mut self, skins: impl Into<Option<&'a Skins>>) -> Self {
+        self.skins = skins.into();
+        self
+    }
+}
+
+impl fmt::Display for RenderError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            RenderError::InvalidScale(scale) => {
+                write!(f, "scale must be a positive number, not {scale}")
+            }
+            RenderError::ImageTooLarge { width, height } => {
+                write!(f, "a {width}x{height} image is too large to render")
+            }
+        }
+    }
+}
+
+impl std::error::Error for RenderError {}
+
 impl<'a> Canvas<'a> {
     pub fn new(pixels: &'a mut [u8], width: u32, height: u32) -> Self {
         assert_eq!(
-            pixels.len(),
-            width as usize * height as usize * RGBA,
+            pixels.len() as u128,
+            u128::from(width) * u128::from(height) * RGBA as u128,
             "canvas buffer must hold width * height RGBA pixels"
         );
         Self {
@@ -146,7 +199,14 @@ impl Font {
         }
     }
 
-    pub fn render_image(&self, layout: &TextLayout, options: &RenderOptions) -> TextImage {
+    pub fn render_image(
+        &self,
+        layout: &TextLayout,
+        options: &RenderOptions,
+    ) -> Result<TextImage, RenderError> {
+        if !(options.scale.is_finite() && options.scale > 0.0) {
+            return Err(RenderError::InvalidScale(options.scale));
+        }
         let line_box = Bounds {
             left: 0.0,
             top: 0.0,
@@ -156,17 +216,23 @@ impl Font {
         let area = self
             .bounds(layout, options.shadow)
             .map_or(line_box, |drawn| drawn.union(line_box));
-        let width = ((area.right - area.left) * options.scale).ceil() as u32;
-        let height = ((area.bottom - area.top) * options.scale).ceil() as u32;
+        let width = ((area.right - area.left) * options.scale).ceil();
+        let height = ((area.bottom - area.top) * options.scale).ceil();
+        let fits = f64::from(width) * f64::from(height) <= MAX_IMAGE_PIXELS
+            && f64::from(width.max(height)) <= MAX_IMAGE_PIXELS;
+        if !fits {
+            return Err(RenderError::ImageTooLarge { width, height });
+        }
+        let (width, height) = (width as u32, height as u32);
         let mut pixels = vec![0; width as usize * height as usize * RGBA];
         let mut canvas = Canvas::new(&mut pixels, width, height);
         let (x, y) = (-area.left * options.scale, -area.top * options.scale);
         self.render(layout, &mut canvas, x, y, options);
-        TextImage {
+        Ok(TextImage {
             width,
             height,
             pixels,
-        }
+        })
     }
 
     pub fn bounds(&self, layout: &TextLayout, shadow: bool) -> Option<Bounds> {
@@ -494,5 +560,5 @@ fn least_common_multiple(a: u64, b: u64) -> u64 {
         }
         a
     };
-    a / greatest_common_divisor(a, b) * b
+    (a / greatest_common_divisor(a, b)).saturating_mul(b)
 }

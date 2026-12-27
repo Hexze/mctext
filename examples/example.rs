@@ -17,10 +17,7 @@ fn main() {
     let mut canvas = Canvas::new(&mut pixels, width, height);
 
     let layout = font.layout(&text, &LayoutOptions::default());
-    let options = RenderOptions {
-        scale: 3.0,
-        ..RenderOptions::default()
-    };
+    let options = RenderOptions::default().scale(3.0);
     font.render(&layout, &mut canvas, 10.0, 16.0, &options);
 
     image::save_buffer("rust_output.png", &pixels, width, height, image::ColorType::Rgba8).unwrap();

@@ -187,7 +187,7 @@ impl From<&RustSpan> for Span {
             insertion: s.insertion.clone(),
             shadow_color: s.shadow_color,
             click_event: s.click_event.as_ref().map(ClickEvent::to_json),
-            hover_event: s.hover_event.as_ref().map(HoverEvent::to_json),
+            hover_event: s.hover_event.as_deref().map(HoverEvent::to_json),
         }
     }
 }
@@ -440,10 +440,9 @@ mod rendering {
         #[staticmethod]
         #[pyo3(signature = (uniform = false, japanese_variants = false))]
         fn modern(uniform: bool, japanese_variants: bool) -> PyResult<Self> {
-            let options = FontOptions {
-                uniform,
-                japanese_variants,
-            };
+            let options = FontOptions::default()
+                .uniform(uniform)
+                .japanese_variants(japanese_variants);
             load(RustFont::modern_with(options))
         }
 
@@ -486,21 +485,21 @@ mod rendering {
             tick: u32,
             skins: Option<PyRef<'_, Skins>>,
         ) -> PyResult<RenderResult> {
-            let layout_options = LayoutOptions {
-                max_width,
-                align: parse_align(align)?,
-                obfuscation_seed: seed,
-                ..LayoutOptions::default()
-            };
-            let render_options = RenderOptions {
-                scale,
-                shadow,
-                sampling: parse_sampling(sampling)?,
-                tick,
-                skins: skins.as_ref().map(|skins| &skins.inner),
-            };
+            let layout_options = LayoutOptions::default()
+                .max_width(max_width)
+                .align(parse_align(align)?)
+                .obfuscation_seed(seed);
+            let render_options = RenderOptions::default()
+                .scale(scale)
+                .shadow(shadow)
+                .sampling(parse_sampling(sampling)?)
+                .tick(tick)
+                .skins(skins.as_ref().map(|skins| &skins.inner));
             let layout = self.inner.layout(&text.inner, &layout_options);
-            Ok(self.inner.render_image(&layout, &render_options).into())
+            self.inner
+                .render_image(&layout, &render_options)
+                .map(RenderResult::from)
+                .map_err(|e| PyValueError::new_err(e.to_string()))
         }
     }
 
@@ -585,10 +584,7 @@ fn value_error(error: ParseError) -> PyErr {
 }
 
 fn player_head(player: &str, hat: bool) -> PlayerHead {
-    PlayerHead {
-        profile: PlayerProfile::from_name_or_id(player),
-        hat,
-    }
+    PlayerHead::new(PlayerProfile::from_name_or_id(player)).with_hat(hat)
 }
 
 #[pymodule]

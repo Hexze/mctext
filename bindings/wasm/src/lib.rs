@@ -40,19 +40,20 @@ pub enum Object {
     },
 }
 
-impl From<&TextObject> for Object {
-    fn from(object: &TextObject) -> Self {
-        match object {
-            TextObject::Sprite(sprite) => Object::Sprite {
-                atlas: sprite.atlas.clone(),
-                sprite: sprite.sprite.clone(),
-            },
-            TextObject::PlayerHead(head) => Object::PlayerHead {
+impl Object {
+    fn from_text_object(object: &TextObject) -> Option<Self> {
+        let sprite = object.sprite().map(|sprite| Object::Sprite {
+            atlas: sprite.atlas.clone(),
+            sprite: sprite.sprite.clone(),
+        });
+        let player_head = || {
+            object.player_head().map(|head| Object::PlayerHead {
                 name: head.profile.name.clone(),
                 id: head.profile.id.map(|id| id.to_string()),
                 hat: head.hat,
-            },
-        }
+            })
+        };
+        sprite.or_else(player_head)
     }
 }
 
@@ -119,7 +120,7 @@ impl From<&RustSpan> for Span {
             click_event: s.click_event.as_ref().map(|e| event_value(&e.to_json())),
             hover_event: s.hover_event.as_ref().map(|e| event_value(&e.to_json())),
             insertion: s.insertion.clone(),
-            object: s.object.as_ref().map(Object::from),
+            object: s.object.as_ref().and_then(Object::from_text_object),
         }
     }
 }
@@ -357,10 +358,7 @@ fn atlas_sprite(sprite: &str, atlas: Option<String>) -> Sprite {
 }
 
 fn player_head(player: &str, hat: Option<bool>) -> PlayerHead {
-    PlayerHead {
-        profile: PlayerProfile::from_name_or_id(player),
-        hat: hat.unwrap_or(true),
-    }
+    PlayerHead::new(PlayerProfile::from_name_or_id(player)).with_hat(hat.unwrap_or(true))
 }
 
 #[cfg(feature = "font")]
@@ -479,10 +477,9 @@ export interface Size {
         #[cfg(feature = "modern")]
         pub fn modern(options: Option<FontOptionsArg>) -> Result<Font, JsError> {
             let options: ModernFontOptions = from_optional(options)?;
-            let font_options = FontOptions {
-                uniform: options.uniform,
-                japanese_variants: options.japanese_variants,
-            };
+            let font_options = FontOptions::default()
+                .uniform(options.uniform)
+                .japanese_variants(options.japanese_variants);
             load(RustFont::modern_with(font_options))
         }
 
@@ -531,21 +528,18 @@ export interface Size {
             skins: Option<&RustSkins>,
         ) -> Result<RenderResult, JsError> {
             let options: JsRenderOptions = from_optional(options)?;
-            let layout_options = LayoutOptions {
-                max_width: options.max_width,
-                align: options.align.into(),
-                obfuscation_seed: options.seed.into(),
-                ..LayoutOptions::default()
-            };
-            let render_options = RenderOptions {
-                scale: options.scale,
-                shadow: options.shadow,
-                sampling: options.sampling.into(),
-                tick: options.tick,
-                skins,
-            };
+            let layout_options = LayoutOptions::default()
+                .max_width(options.max_width)
+                .align(options.align.into())
+                .obfuscation_seed(options.seed.into());
+            let render_options = RenderOptions::default()
+                .scale(options.scale)
+                .shadow(options.shadow)
+                .sampling(options.sampling.into())
+                .tick(options.tick)
+                .skins(skins);
             let layout = self.inner.layout(&text.inner, &layout_options);
-            let image = self.inner.render_image(&layout, &render_options);
+            let image = self.inner.render_image(&layout, &render_options)?;
             Ok(RenderResult {
                 width: image.width,
                 height: image.height,
