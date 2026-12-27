@@ -118,7 +118,7 @@ fn read_argb(value: &Value) -> Option<u32> {
         .map(Value::as_f64)
         .collect::<Option<_>>()?;
     let [red, green, blue, alpha] = channels.try_into().ok()?;
-    let byte = |channel: f64| (channel.clamp(0.0, 1.0) * 255.0).round() as u32;
+    let byte = |channel: f64| (channel.clamp(0.0, 1.0) as f32 * 255.0).floor() as u32;
     Some(byte(alpha) << 24 | byte(red) << 16 | byte(green) << 8 | byte(blue))
 }
 

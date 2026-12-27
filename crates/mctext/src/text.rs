@@ -407,7 +407,6 @@ pub(crate) fn parse_legacy(text: &str, template: &Span) -> Vec<Span> {
             continue;
         }
         let Some(code) = chars.next() else {
-            pending.push(character);
             break;
         };
         if !pending.is_empty() {
