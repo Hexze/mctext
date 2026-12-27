@@ -2,9 +2,7 @@ name: Release Rust
 
 on:
   workflow_dispatch:
-  push:
-    tags:
-      - "v*"
+  workflow_call:
 
 env:
   CARGO_TERM_COLOR: always

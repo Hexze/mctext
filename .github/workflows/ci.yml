@@ -1,6 +1,7 @@
 name: CI
 
 on:
+  workflow_call:
   push:
     branches: [master]
   pull_request:
@@ -29,6 +30,17 @@ jobs:
 
       - name: Test
         run: cargo test --all-features
+
+  msrv:
+    name: Minimum Rust Version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.88
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Check
+        run: cargo check -p mctext --all-features
 
   npm:
     name: npm Package

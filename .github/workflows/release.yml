@@ -1,0 +1,48 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: Tag Matches Version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compare tag and workspace version
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match version $version"
+            exit 1
+          fi
+
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  rust:
+    needs: [version, ci]
+    uses: ./.github/workflows/release-rust.yml
+    secrets: inherit
+
+  npm:
+    needs: [version, ci]
+    uses: ./.github/workflows/release-npm.yml
+    secrets: inherit
+
+  pypi:
+    needs: [version, ci]
+    uses: ./.github/workflows/release-pypi.yml
+    secrets: inherit
+
+  fonts:
+    needs: [version, ci]
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release-fonts.yml
