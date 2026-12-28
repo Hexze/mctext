@@ -288,23 +288,17 @@ impl MCText {
     }
 
     fn span(slf: PyRef<'_, Self>, text: &str) -> SpanBuilder {
-        SpanBuilder {
-            inner: Some(slf.inner.clone().span(text)),
-        }
+        SpanBuilder::new(slf.inner.clone().span(text))
     }
 
     #[pyo3(signature = (sprite, atlas = BLOCKS_ATLAS))]
     fn sprite(slf: PyRef<'_, Self>, sprite: &str, atlas: &str) -> SpanBuilder {
-        SpanBuilder {
-            inner: Some(slf.inner.clone().sprite(Sprite::new(atlas, sprite))),
-        }
+        SpanBuilder::new(slf.inner.clone().sprite(Sprite::new(atlas, sprite)))
     }
 
     #[pyo3(signature = (player, hat = true))]
     fn player_head(slf: PyRef<'_, Self>, player: &str, hat: bool) -> SpanBuilder {
-        SpanBuilder {
-            inner: Some(slf.inner.clone().player_head(player_head(player, hat))),
-        }
+        SpanBuilder::new(slf.inner.clone().player_head(player_head(player, hat)))
     }
 }
 
@@ -313,107 +307,109 @@ pub struct SpanBuilder {
     inner: Option<RustSpanBuilder>,
 }
 
+impl SpanBuilder {
+    fn new(inner: RustSpanBuilder) -> Self {
+        Self { inner: Some(inner) }
+    }
+
+    fn update(
+        mut slf: PyRefMut<'_, Self>,
+        change: impl FnOnce(RustSpanBuilder) -> RustSpanBuilder,
+    ) -> PyRefMut<'_, Self> {
+        slf.inner = slf.inner.take().map(change);
+        slf
+    }
+}
+
 #[pymethods]
 impl SpanBuilder {
-    fn color(&mut self, color: &str) -> PyResult<SpanBuilder> {
-        let parsed = parse_color(color)?;
-        Ok(SpanBuilder {
-            inner: self.inner.take().map(|b| b.color(parsed)),
-        })
+    fn color<'py>(slf: PyRefMut<'py, Self>, color: &str) -> PyResult<PyRefMut<'py, Self>> {
+        let color = parse_color(color)?;
+        Ok(Self::update(slf, |builder| builder.color(color)))
     }
 
-    fn bold(&mut self) -> SpanBuilder {
-        SpanBuilder {
-            inner: self.inner.take().map(|b| b.bold()),
-        }
+    fn bold(slf: PyRefMut<'_, Self>) -> PyRefMut<'_, Self> {
+        Self::update(slf, |builder| builder.bold())
     }
 
-    fn italic(&mut self) -> SpanBuilder {
-        SpanBuilder {
-            inner: self.inner.take().map(|b| b.italic()),
-        }
+    fn italic(slf: PyRefMut<'_, Self>) -> PyRefMut<'_, Self> {
+        Self::update(slf, |builder| builder.italic())
     }
 
-    fn underlined(&mut self) -> SpanBuilder {
-        SpanBuilder {
-            inner: self.inner.take().map(|b| b.underlined()),
-        }
+    fn underlined(slf: PyRefMut<'_, Self>) -> PyRefMut<'_, Self> {
+        Self::update(slf, |builder| builder.underlined())
     }
 
-    fn strikethrough(&mut self) -> SpanBuilder {
-        SpanBuilder {
-            inner: self.inner.take().map(|b| b.strikethrough()),
-        }
+    fn strikethrough(slf: PyRefMut<'_, Self>) -> PyRefMut<'_, Self> {
+        Self::update(slf, |builder| builder.strikethrough())
     }
 
-    fn obfuscated(&mut self) -> SpanBuilder {
-        SpanBuilder {
-            inner: self.inner.take().map(|b| b.obfuscated()),
-        }
+    fn obfuscated(slf: PyRefMut<'_, Self>) -> PyRefMut<'_, Self> {
+        Self::update(slf, |builder| builder.obfuscated())
     }
 
-    fn shadow_color(&mut self, argb: u32) -> SpanBuilder {
-        SpanBuilder {
-            inner: self.inner.take().map(|b| b.shadow_color(argb)),
-        }
+    fn shadow_color(slf: PyRefMut<'_, Self>, argb: u32) -> PyRefMut<'_, Self> {
+        Self::update(slf, |builder| builder.shadow_color(argb))
     }
 
-    fn font(&mut self, id: &str) -> SpanBuilder {
-        SpanBuilder {
-            inner: self.inner.take().map(|b| b.font(id)),
-        }
+    fn font<'py>(slf: PyRefMut<'py, Self>, id: &str) -> PyRefMut<'py, Self> {
+        Self::update(slf, |builder| builder.font(id))
     }
 
-    fn insertion(&mut self, text: &str) -> SpanBuilder {
-        SpanBuilder {
-            inner: self.inner.take().map(|b| b.insertion(text)),
-        }
+    fn insertion<'py>(slf: PyRefMut<'py, Self>, text: &str) -> PyRefMut<'py, Self> {
+        Self::update(slf, |builder| builder.insertion(text))
     }
 
-    fn click_event(&mut self, event: &Bound<'_, PyAny>) -> PyResult<SpanBuilder> {
+    fn click_event<'py>(
+        slf: PyRefMut<'py, Self>,
+        event: &Bound<'py, PyAny>,
+    ) -> PyResult<PyRefMut<'py, Self>> {
         let event = ClickEvent::parse_json(&python_to_json(event)?).map_err(value_error)?;
-        Ok(SpanBuilder {
-            inner: self.inner.take().map(|b| b.click_event(event)),
-        })
+        Ok(Self::update(slf, |builder| builder.click_event(event)))
     }
 
-    fn hover_event(&mut self, event: &Bound<'_, PyAny>) -> PyResult<SpanBuilder> {
+    fn hover_event<'py>(
+        slf: PyRefMut<'py, Self>,
+        event: &Bound<'py, PyAny>,
+    ) -> PyResult<PyRefMut<'py, Self>> {
         let event = HoverEvent::parse_json(&python_to_json(event)?).map_err(value_error)?;
-        Ok(SpanBuilder {
-            inner: self.inner.take().map(|b| b.hover_event(event)),
-        })
+        Ok(Self::update(slf, |builder| builder.hover_event(event)))
     }
 
     #[pyo3(name = "then")]
-    fn then_span(&mut self, text: &str) -> SpanBuilder {
-        SpanBuilder {
-            inner: self.inner.take().map(|b| b.then(text)),
-        }
+    fn then_span<'py>(slf: PyRefMut<'py, Self>, text: &str) -> PyRefMut<'py, Self> {
+        Self::update(slf, |builder| builder.then(text))
     }
 
     #[pyo3(signature = (sprite, atlas = BLOCKS_ATLAS))]
-    fn then_sprite(&mut self, sprite: &str, atlas: &str) -> SpanBuilder {
-        SpanBuilder {
-            inner: self
-                .inner
-                .take()
-                .map(|b| b.then_sprite(Sprite::new(atlas, sprite))),
-        }
+    fn then_sprite<'py>(
+        slf: PyRefMut<'py, Self>,
+        sprite: &str,
+        atlas: &str,
+    ) -> PyRefMut<'py, Self> {
+        Self::update(slf, |builder| {
+            builder.then_sprite(Sprite::new(atlas, sprite))
+        })
     }
 
     #[pyo3(signature = (player, hat = true))]
-    fn then_player_head(&mut self, player: &str, hat: bool) -> SpanBuilder {
-        SpanBuilder {
-            inner: self
-                .inner
-                .take()
-                .map(|b| b.then_player_head(player_head(player, hat))),
-        }
+    fn then_player_head<'py>(
+        slf: PyRefMut<'py, Self>,
+        player: &str,
+        hat: bool,
+    ) -> PyRefMut<'py, Self> {
+        Self::update(slf, |builder| {
+            builder.then_player_head(player_head(player, hat))
+        })
     }
 
-    fn build(&mut self) -> MCText {
+    fn build(&self) -> MCText {
         MCText {
-            inner: self.inner.take().map(|b| b.build()).unwrap_or_default(),
+            inner: self
+                .inner
+                .clone()
+                .map(RustSpanBuilder::build)
+                .unwrap_or_default(),
         }
     }
 }

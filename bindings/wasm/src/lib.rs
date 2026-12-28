@@ -1,3 +1,6 @@
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use mctext::{
     BLOCKS_ATLAS, ClickEvent, HoverEvent, MCText as RustMCText, NamedColor, PlayerHead,
     PlayerProfile, Span as RustSpan, SpanBuilder as RustSpanBuilder, Sprite, Style as RustStyle,
@@ -179,23 +182,17 @@ impl MCText {
         }
     }
 
-    pub fn span(self, text: &str) -> SpanBuilder {
-        SpanBuilder {
-            inner: Some(self.inner.span(text)),
-        }
+    pub fn span(&self, text: &str) -> SpanBuilder {
+        SpanBuilder::new(self.inner.clone().span(text))
     }
 
-    pub fn sprite(self, sprite: &str, atlas: Option<String>) -> SpanBuilder {
-        SpanBuilder {
-            inner: Some(self.inner.sprite(atlas_sprite(sprite, atlas))),
-        }
+    pub fn sprite(&self, sprite: &str, atlas: Option<String>) -> SpanBuilder {
+        SpanBuilder::new(self.inner.clone().sprite(atlas_sprite(sprite, atlas)))
     }
 
     #[wasm_bindgen(js_name = playerHead)]
-    pub fn player_head(self, player: &str, hat: Option<bool>) -> SpanBuilder {
-        SpanBuilder {
-            inner: Some(self.inner.player_head(player_head(player, hat))),
-        }
+    pub fn player_head(&self, player: &str, hat: Option<bool>) -> SpanBuilder {
+        SpanBuilder::new(self.inner.clone().player_head(player_head(player, hat)))
     }
 }
 
@@ -207,110 +204,95 @@ impl Default for MCText {
 
 #[wasm_bindgen]
 pub struct SpanBuilder {
-    inner: Option<RustSpanBuilder>,
+    inner: Rc<RefCell<RustSpanBuilder>>,
+}
+
+impl SpanBuilder {
+    fn new(inner: RustSpanBuilder) -> Self {
+        Self {
+            inner: Rc::new(RefCell::new(inner)),
+        }
+    }
+
+    fn update(&self, change: impl FnOnce(RustSpanBuilder) -> RustSpanBuilder) -> Self {
+        let empty = RustMCText::new().span("");
+        let changed = change(self.inner.replace(empty));
+        self.inner.replace(changed);
+        Self {
+            inner: self.inner.clone(),
+        }
+    }
 }
 
 #[wasm_bindgen]
 impl SpanBuilder {
-    pub fn color(mut self, color: &str) -> Result<SpanBuilder, JsError> {
-        let parsed = parse_color(color)?;
-        self.inner = self.inner.take().map(|inner| inner.color(parsed));
-        Ok(self)
+    pub fn color(&self, color: &str) -> Result<SpanBuilder, JsError> {
+        let color = parse_color(color)?;
+        Ok(self.update(|builder| builder.color(color)))
     }
 
-    pub fn bold(mut self) -> Self {
-        if let Some(inner) = self.inner.take() {
-            self.inner = Some(inner.bold());
-        }
-        self
+    pub fn bold(&self) -> SpanBuilder {
+        self.update(|builder| builder.bold())
     }
 
-    pub fn italic(mut self) -> Self {
-        if let Some(inner) = self.inner.take() {
-            self.inner = Some(inner.italic());
-        }
-        self
+    pub fn italic(&self) -> SpanBuilder {
+        self.update(|builder| builder.italic())
     }
 
-    pub fn underlined(mut self) -> Self {
-        if let Some(inner) = self.inner.take() {
-            self.inner = Some(inner.underlined());
-        }
-        self
+    pub fn underlined(&self) -> SpanBuilder {
+        self.update(|builder| builder.underlined())
     }
 
-    pub fn strikethrough(mut self) -> Self {
-        if let Some(inner) = self.inner.take() {
-            self.inner = Some(inner.strikethrough());
-        }
-        self
+    pub fn strikethrough(&self) -> SpanBuilder {
+        self.update(|builder| builder.strikethrough())
     }
 
-    pub fn obfuscated(mut self) -> Self {
-        if let Some(inner) = self.inner.take() {
-            self.inner = Some(inner.obfuscated());
-        }
-        self
+    pub fn obfuscated(&self) -> SpanBuilder {
+        self.update(|builder| builder.obfuscated())
     }
 
     #[wasm_bindgen(js_name = shadowColor)]
-    pub fn shadow_color(mut self, argb: u32) -> Self {
-        self.inner = self.inner.take().map(|inner| inner.shadow_color(argb));
-        self
+    pub fn shadow_color(&self, argb: u32) -> SpanBuilder {
+        self.update(|builder| builder.shadow_color(argb))
     }
 
-    pub fn font(mut self, id: &str) -> Self {
-        self.inner = self.inner.take().map(|inner| inner.font(id));
-        self
+    pub fn font(&self, id: &str) -> SpanBuilder {
+        self.update(|builder| builder.font(id))
     }
 
-    pub fn insertion(mut self, text: &str) -> Self {
-        self.inner = self.inner.take().map(|inner| inner.insertion(text));
-        self
+    pub fn insertion(&self, text: &str) -> SpanBuilder {
+        self.update(|builder| builder.insertion(text))
     }
 
     #[wasm_bindgen(js_name = clickEvent)]
-    pub fn click_event(mut self, event: JsValue) -> Result<SpanBuilder, JsError> {
+    pub fn click_event(&self, event: JsValue) -> Result<SpanBuilder, JsError> {
         let event = ClickEvent::parse_json(&event_json(event)?)?;
-        self.inner = self.inner.take().map(|inner| inner.click_event(event));
-        Ok(self)
+        Ok(self.update(|builder| builder.click_event(event)))
     }
 
     #[wasm_bindgen(js_name = hoverEvent)]
-    pub fn hover_event(mut self, event: JsValue) -> Result<SpanBuilder, JsError> {
+    pub fn hover_event(&self, event: JsValue) -> Result<SpanBuilder, JsError> {
         let event = HoverEvent::parse_json(&event_json(event)?)?;
-        self.inner = self.inner.take().map(|inner| inner.hover_event(event));
-        Ok(self)
+        Ok(self.update(|builder| builder.hover_event(event)))
+    }
+
+    pub fn then(&self, text: &str) -> SpanBuilder {
+        self.update(|builder| builder.then(text))
     }
 
     #[wasm_bindgen(js_name = thenSprite)]
-    pub fn then_sprite(mut self, sprite: &str, atlas: Option<String>) -> Self {
-        self.inner = self
-            .inner
-            .take()
-            .map(|inner| inner.then_sprite(atlas_sprite(sprite, atlas)));
-        self
+    pub fn then_sprite(&self, sprite: &str, atlas: Option<String>) -> SpanBuilder {
+        self.update(|builder| builder.then_sprite(atlas_sprite(sprite, atlas)))
     }
 
     #[wasm_bindgen(js_name = thenPlayerHead)]
-    pub fn then_player_head(mut self, player: &str, hat: Option<bool>) -> Self {
-        self.inner = self
-            .inner
-            .take()
-            .map(|inner| inner.then_player_head(player_head(player, hat)));
-        self
+    pub fn then_player_head(&self, player: &str, hat: Option<bool>) -> SpanBuilder {
+        self.update(|builder| builder.then_player_head(player_head(player, hat)))
     }
 
-    pub fn then(mut self, text: &str) -> Self {
-        if let Some(inner) = self.inner.take() {
-            self.inner = Some(inner.then(text));
-        }
-        self
-    }
-
-    pub fn build(mut self) -> MCText {
+    pub fn build(&self) -> MCText {
         MCText {
-            inner: self.inner.take().map(|b| b.build()).unwrap_or_default(),
+            inner: self.inner.borrow().clone().build(),
         }
     }
 }
@@ -355,9 +337,6 @@ fn player_head(player: &str, hat: Option<bool>) -> PlayerHead {
 
 #[cfg(feature = "font")]
 mod rendering {
-    use std::cell::RefCell;
-    use std::rc::Rc;
-
     use serde::Deserialize;
     use wasm_bindgen::convert::TryFromJsValue;
 

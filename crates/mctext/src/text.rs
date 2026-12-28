@@ -70,6 +70,7 @@ pub struct MCText {
     spans: Vec<Span>,
 }
 
+#[derive(Debug, Clone)]
 pub struct SpanBuilder {
     mctext: MCText,
     span: Span,
