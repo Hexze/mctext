@@ -15,9 +15,8 @@ Minecraft text formatting, parsing, and rendering library. Features all the exac
 - **Builder API** - Fluent interface for constructing formatted text
 - **Color Support** - All 16 named Minecraft colors plus RGB hex colors
 - **Style Handling** - Bold, italic, underlined, strikethrough, obfuscated
-- **Font Rendering** - Pixel-exact text rendering with Minecraft's own glyphs
-- **Chat Components** - Read and write JSON components, with click and hover events, translations and keybinds
-- **Legacy Support** - Parse and write `§` formatting codes
+- **Font Rendering** - Measure and render text with authentic Minecraft fonts
+- **Legacy Support** - Parse `§` formatting codes and JSON chat components
 
 ## Font Showcase
 
@@ -44,149 +43,155 @@ for span in text.spans():
 
 ### MCText
 
+The main class for working with formatted Minecraft text.
+
 | Method | Description |
 |--------|-------------|
 | `MCText()` | Create empty MCText |
 | `MCText.parse(text)` | Parse legacy `§` formatted text |
 | `MCText.parse_json(json)` | Parse JSON chat component |
 | `span(text)` | Start building a span, returns SpanBuilder |
-| `sprite(sprite, atlas="minecraft:blocks")` | Start building with an inline sprite |
-| `player_head(player, hat=True)` | Start building with a player's head, by name or UUID |
+| `sprite(sprite)` | Start building with an inline sprite |
+| `player_head(player)` | Start building with a player head |
 | `spans()` | Get list of text spans |
 | `plain_text()` | Get text without formatting |
-| `to_legacy()` | Convert to legacy `§` format (raises `ValueError` for hex colors and inline objects) |
+| `to_legacy()` | Convert to legacy `§` format |
 | `to_json()` | Convert to JSON chat component |
 | `a + b` | Join two texts |
 
 ### SpanBuilder
 
+Builder for constructing formatted text.
+
 | Method | Description |
 |--------|-------------|
-| `color(color)` | Set span color (name like "red" or hex "#FF0000"); raises `ValueError` for unknown colors |
+| `color(color)` | Set span color (name like "red" or hex "#FF0000") |
 | `bold()` | Make span bold |
 | `italic()` | Make span italic |
 | `underlined()` | Make span underlined |
 | `strikethrough()` | Make span strikethrough |
 | `obfuscated()` | Make span obfuscated |
-| `shadow_color(argb)` | Draw the span's shadow in this ARGB color |
-| `font(id)` | Draw the span with another font, like `minecraft:alt` |
-| `click_event(event)` | Attach a click event dict, written as in the game's JSON |
-| `hover_event(event)` | Attach a hover event dict, written as in the game's JSON |
-| `insertion(text)` | Text inserted into chat when the span is shift-clicked |
+| `shadow_color(argb)` | Set shadow color |
+| `font(id)` | Set font (e.g., "minecraft:alt") |
+| `click_event(event)` | Set click event |
+| `hover_event(event)` | Set hover event |
+| `insertion(text)` | Set shift-click insertion text |
 | `then(text)` | Add another span and continue building |
-| `then_sprite(sprite, atlas="minecraft:blocks")` | Add an inline sprite and continue building |
-| `then_player_head(player, hat=True)` | Add a player's head and continue building |
+| `then_sprite(sprite)` | Add an inline sprite and continue building |
+| `then_player_head(player)` | Add a player head and continue building |
 | `build()` | Finish building and return MCText |
 
 ### Span
 
+A segment of text with uniform formatting.
+
 | Property | Type | Description |
 |----------|------|-------------|
 | `text` | str | The text content |
-| `color` | Color | Color (named or RGB) |
-| `shadow_color` | int | Shadow color as ARGB |
+| `color` | Color? | Color (named or RGB) |
+| `shadow_color` | int? | Shadow color (ARGB) |
 | `style` | Style | Formatting flags |
-| `font` | str | Font id, when not the default font |
-| `click_event` | dict | Click event, as in the game's JSON |
-| `hover_event` | dict | Hover event, as in the game's JSON |
-| `insertion` | str | Shift-click insertion text |
-| `sprite` | tuple | `(atlas, sprite)` of an inline sprite |
-| `player` | str | Name or UUID of an inline player head |
+| `font` | str? | Font id |
+| `click_event` | dict? | Click event |
+| `hover_event` | dict? | Hover event |
+| `insertion` | str? | Shift-click insertion text |
+| `object` | object? | Inline sprite or player head |
 
 ### Color
 
+Either a named Minecraft color or RGB values.
+
 | Property | Type | Description |
 |----------|------|-------------|
-| `name` | str | Color name (named colors only) |
-| `code` | str | Format code character (named colors only) |
-| `rgb` | tuple | RGB tuple (r, g, b) |
+| `name` | str? | Color name (named colors only) |
+| `code` | str? | Format code character (named colors only) |
 | `r`, `g`, `b` | int | Individual components |
+| `rgb` | tuple | All three components |
+| `hex` | str | Hex code (e.g., "#FF5555") |
 
 ### Style
 
 | Property | Type | Description |
 |----------|------|-------------|
-| `bold` | bool | Bold text |
-| `italic` | bool | Italic text |
+| `bold` | bool | **Bold** text |
+| `italic` | bool | *Italic* text |
 | `underlined` | bool | Underlined text |
-| `strikethrough` | bool | Strikethrough text |
-| `obfuscated` | bool | Randomized text |
+| `strikethrough` | bool | ~~Strikethrough~~ text |
+| `obfuscated` | bool | Randomized/scrambled text |
 
 ### Utility Functions
 
 | Function | Description |
 |----------|-------------|
-| `parse(text)` | Shorthand for `MCText.parse(text)` |
-| `parse_json(json)` | Shorthand for `MCText.parse_json(json)` |
 | `strip_codes(text)` | Remove all `§` codes from text |
 | `named_colors()` | Get all 16 named Minecraft colors |
 
+See the [color and format codes](https://github.com/hexze/mctext#color-codes) for `§` text.
+
 ## Rendering
 
-Text is drawn from Minecraft's own bitmap glyphs, following the game's rules for bold,
-italic, shadows, underline, strikethrough and obfuscation.
+Render formatted Minecraft text to RGBA pixel data.
 
 ```python
 import mctext
-from PIL import Image
 
 text = mctext.MCText().span("Hello ").color("red").then("World").color("red").bold().build()
 
 font = mctext.Font.modern()
 result = font.render(text, scale=2)
-Image.frombytes("RGBA", (result.width, result.height), result.data).save("hello.png")
 ```
-
-The image is sized to fit the text, its shadow, and any glyphs that rise above the line.
 
 ### Rendering API
 
-| Method | Description |
-|--------|-------------|
-| `Font.modern(uniform=False, japanese_variants=False)` | Latest release's fonts; spans pick `minecraft:alt` (enchanting) or `minecraft:illageralt` with `font` |
-| `Font.legacy()` | Minecraft 1.8.9's font |
-| `font.measure(text)` | `(width, height)` in text units, as the game measures them |
+| Class/Function | Description |
+|----------------|-------------|
+| `Font.modern()` | Load modern fonts |
+| `Font.legacy()` | Load the 1.8.9 font |
+| `Font.from_pack(pack)` | Load fonts from a resource pack |
+| `font.measure(text)` | Measure text width and height |
 | `font.render(text, ...)` | Render to an RGBA image |
-| `font.animation_period(text)` | Game ticks before the text's animated sprites all repeat |
+| `font.animation_period(text)` | Get the length of a sprite animation in ticks |
+| `Pack.from_zip(bytes)` | Read a resource pack |
+| `pack.with_layer(top)` | Add another pack on top |
+| `Skins()` | Create an empty set of player skins |
+| `skins.add(player, png)` | Add a skin by name or UUID |
 
-`render` keyword arguments:
+### Render Options
 
-| Argument | Default | Description |
-|----------|---------|-------------|
-| `scale` | `1.0` | Output pixels per text unit (the game's GUI scale) |
-| `shadow` | `True` | Draw the drop shadow |
-| `max_width` | `None` | Wrap lines wider than this, in text units |
-| `align` | `"left"` | `"left"`, `"center"` or `"right"` |
-| `sampling` | `"nearest"` | `"nearest"` matches the game; `"area"` gives even edges at fractional scales |
-| `seed` | `0` | Picks the characters obfuscated (`§k`) text turns into; change it per frame to animate |
-| `tick` | `0` | Game tick (20 per second) that animated sprites show |
-| `skins` | `None` | A `Skins` holding player skins for heads |
+| Option | Description |
+|--------|-------------|
+| `scale` | Output pixels per font pixel (default 1) |
+| `shadow` | Drop shadow (default on) |
+| `max_width` | Enable text wrapping |
+| `align` | `left`, `center` or `right` |
+| `color` | Color of text without one (default white) |
+| `sampling` | `nearest` or `area` |
+| `seed` | Seed for obfuscated text |
+| `tick` | Game tick for animated sprites |
+| `skins` | Skins for player heads |
 
-### Sprites
+### Render Result
 
-JSON text can draw block and item textures inline, as Minecraft 1.21.9 and later do. Text
-color tints them, and animated ones play by `tick`:
+| Property | Type | Description |
+|----------|------|-------------|
+| `width`, `height` | int | Image size in pixels |
+| `data` | bytes | RGBA pixel data |
 
-```python
-font = mctext.Font.modern()
-text = mctext.parse_json('[{"sprite":"block/fire_0"},{"text":" Hot","color":"gold"}]')
-frames = []
-for tick in range(min(font.animation_period(text), 100)):
-    result = font.render(text, scale=4, tick=tick, seed=tick)
-    frames.append(Image.frombytes("RGBA", (result.width, result.height), result.data))
-frames[0].save("hot.gif", save_all=True, append_images=frames[1:], duration=50, loop=0)
-```
+### Sprites and Player Heads
 
-### Player heads
-
-`{"player": "Notch"}` draws a player's face. mctext never goes online: add the skins you
-have to a `Skins`, keyed by name or UUID, and reuse it across renders. Heads without a skin
-show the default skin the game would pick for that player.
+Draw block textures, item textures and player heads inline with text.
 
 ```python
+import mctext
+
+text = mctext.MCText().sprite("block/fire_0").then(" Hot").color("gold").build()
+result = mctext.Font.modern().render(text, scale=4)
+
 skins = mctext.Skins()
 skins.add("Notch", open("notch.png", "rb").read())
-result = font.render(mctext.parse_json('{"player":"Notch"}'), scale=4, skins=skins)
+
+text = mctext.MCText().player_head("Notch").then(" Notch").build()
+result = mctext.Font.modern().render(text, scale=4, skins=skins)
 ```
 
 ## License
