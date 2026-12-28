@@ -1,3 +1,5 @@
+#![doc = include_str!("../README.md")]
+
 #[cfg(any(feature = "font", feature = "lang"))]
 mod archive;
 mod color;

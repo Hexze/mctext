@@ -12,6 +12,9 @@ readme = "README.md"
 keywords = ["minecraft", "chat", "formatting", "font", "text"]
 categories = ["game-development", "text-processing", "rendering"]
 
+[lib]
+doctest = false
+
 [features]
 default = ["modern", "lang"]
 serde = ["serde/rc"]
@@ -27,3 +30,6 @@ serde_json.workspace = true
 zip = { version = "2", default-features = false, features = ["deflate"], optional = true }
 png = { version = "0.17", optional = true }
 md5 = { version = "0.7", optional = true }
+
+[package.metadata.docs.rs]
+all-features = true
