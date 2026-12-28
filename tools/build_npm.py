@@ -90,7 +90,7 @@ def write_package_json(version: str):
         "version": version,
         "description": "Minecraft text formatting, parsing, and rendering",
         "license": "MIT",
-        "repository": {"type": "git", "url": "https://github.com/hexze/mctext"},
+        "repository": {"type": "git", "url": "https://github.com/Hexze/mctext"},
         "keywords": ["minecraft", "chat", "formatting", "font", "text"],
         "main": "./text/node.cjs",
         "module": f"./text/{OUT_NAME}.js",
