@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
-import { MCText } from "@hexze/mctext";
-import { Font, MCText as RenderMCText, Skins } from "@hexze/mctext/render";
+import { MCText } from "mctext";
+import { Font, MCText as RenderMCText, Skins } from "mctext/render";
 
 // Text and everything on a span converts to JavaScript values and back.
 const text = new MCText()
@@ -35,7 +35,7 @@ assert.deepEqual(Font.legacy().measure(RenderMCText.parse("Hi")), { width: 8, he
 
 // Both entry points also load with require.
 const require = createRequire(import.meta.url);
-assert.equal(require("@hexze/mctext").MCText.parse("§cRed").plainText(), "Red");
-assert.ok(require("@hexze/mctext/render").Font.modern());
+assert.equal(require("mctext").MCText.parse("§cRed").plainText(), "Red");
+assert.ok(require("mctext/render").Font.modern());
 
 console.log("npm package smoke test passed");

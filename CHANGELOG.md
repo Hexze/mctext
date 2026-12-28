@@ -20,5 +20,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - JSON is written in the Minecraft 1.21.5 format. The older format can still be read
 - Hex colors and inline objects are an error when converting to `§` codes, which can't hold them
 - Unknown colors are an error in Python and JavaScript instead of being ignored
-- JavaScript fonts and rendering moved to `@hexze/mctext/render`
+- JavaScript fonts and rendering moved to `mctext/render`
 - The minimum Rust version is 1.88

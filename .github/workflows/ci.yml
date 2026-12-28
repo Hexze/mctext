@@ -69,7 +69,7 @@ jobs:
       - name: Smoke test the packed package
         run: |
           cd bindings/wasm/pkg && npm pack --pack-destination "$RUNNER_TEMP"
-          cd "$RUNNER_TEMP" && npm init -y && npm install ./hexze-mctext-*.tgz
+          cd "$RUNNER_TEMP" && npm init -y && npm install ./mctext-*.tgz
           cp "$GITHUB_WORKSPACE/bindings/wasm/tests/smoke.mjs" . && node smoke.mjs
 
   python:

@@ -8,7 +8,7 @@ Minecraft text formatting, parsing, and rendering library. Features all the exac
 |----------|---------|----------|
 | Rust | `mctext` | [crates.io](https://crates.io/crates/mctext) |
 | Python | `mctext` | [PyPI](https://pypi.org/project/mctext) |
-| JavaScript | `@hexze/mctext` | [npm](https://npmjs.com/package/@hexze/mctext) |
+| JavaScript | `mctext` | [npm](https://npmjs.com/package/mctext) |
 
 ## Features
 

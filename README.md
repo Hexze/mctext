@@ -8,7 +8,7 @@ Minecraft text formatting, parsing, and rendering library. Features all the exac
 |----------|---------|----------|
 | Rust | `mctext` | [crates.io](https://crates.io/crates/mctext) |
 | Python | `mctext` | [PyPI](https://pypi.org/project/mctext) |
-| JavaScript | `@hexze/mctext` | [npm](https://npmjs.com/package/@hexze/mctext) |
+| JavaScript | `mctext` | [npm](https://npmjs.com/package/mctext) |
 
 ## Features
 
@@ -48,7 +48,7 @@ pip install mctext
 ### JavaScript
 
 ```bash
-npm install @hexze/mctext
+npm install mctext
 ```
 
 ## Quick Start
@@ -82,7 +82,7 @@ for span in text.spans():
 ### JavaScript
 
 ```javascript
-const { MCText } = require('@hexze/mctext');
+const { MCText } = require('mctext');
 
 let text = new MCText().span("Red ").color("red").then("Bold").color("red").bold().build();
 

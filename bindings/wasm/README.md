@@ -8,7 +8,7 @@ Minecraft text formatting, parsing, and rendering library. Features all the exac
 |----------|---------|----------|
 | Rust | `mctext` | [crates.io](https://crates.io/crates/mctext) |
 | Python | `mctext` | [PyPI](https://pypi.org/project/mctext) |
-| JavaScript | `@hexze/mctext` | [npm](https://npmjs.com/package/@hexze/mctext) |
+| JavaScript | `mctext` | [npm](https://npmjs.com/package/mctext) |
 
 ## Features
 
@@ -25,13 +25,13 @@ Minecraft text formatting, parsing, and rendering library. Features all the exac
 ## Installation
 
 ```bash
-npm install @hexze/mctext
+npm install mctext
 ```
 
 ## Quick Start
 
 ```javascript
-const { MCText } = require('@hexze/mctext');
+const { MCText } = require('mctext');
 
 let text = new MCText().span("Red ").color("red").then("Bold").color("red").bold().build();
 
@@ -134,7 +134,7 @@ See the [color and format codes](https://github.com/hexze/mctext#color-codes) fo
 Render formatted Minecraft text to RGBA pixel data.
 
 ```javascript
-const { MCText, Font } = require('@hexze/mctext/render');
+const { MCText, Font } = require('mctext/render');
 
 let text = new MCText().span("Hello ").color("red").then("World").color("red").bold().build();
 
@@ -184,7 +184,7 @@ Draw block textures, item textures and player heads inline with text.
 
 ```javascript
 const { readFileSync } = require('fs');
-const { MCText, Font, Skins } = require('@hexze/mctext/render');
+const { MCText, Font, Skins } = require('mctext/render');
 
 let font = Font.modern();
 

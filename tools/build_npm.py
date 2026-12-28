@@ -1,9 +1,9 @@
 """
-Build the @hexze/mctext npm package into bindings/wasm/pkg.
+Build the mctext npm package into bindings/wasm/pkg.
 
 The package has two entry points, each a WebAssembly build of bindings/wasm:
-    @hexze/mctext          text only: parsing, formatting, JSON (about 0.2 MB)
-    @hexze/mctext/render   everything, with fonts, sprites and rendering (about 4.4 MB)
+    mctext          text only: parsing, formatting, JSON (about 0.2 MB)
+    mctext/render   everything, with fonts, sprites and rendering (about 4.4 MB)
 
 Each entry loads with Node's CommonJS loader under Node and as an ES module with
 WebAssembly imports under bundlers. Needs the wasm32-unknown-unknown Rust target
@@ -25,7 +25,7 @@ PROJECT_DIR = Path(__file__).parent.parent
 WASM_CRATE = PROJECT_DIR / "bindings" / "wasm"
 OUTPUT_DIR = WASM_CRATE / "pkg"
 BUILT_WASM = PROJECT_DIR / "target" / "wasm32-unknown-unknown" / "release" / "mctext_wasm.wasm"
-PACKAGE_NAME = "@hexze/mctext"
+PACKAGE_NAME = "mctext"
 OUT_NAME = "mctext"
 ENTRIES = {
     ".": ("text", ["--no-default-features"]),
