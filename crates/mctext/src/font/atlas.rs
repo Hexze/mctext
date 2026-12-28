@@ -156,7 +156,7 @@ impl Animation {
             if elapsed < frame.time {
                 let next = self.frames[(position + 1) % self.frames.len()];
                 let blend = (self.interpolate && next.index != frame.index)
-                    .then(|| (next.index, elapsed as f32 / frame.time as f32));
+                    .then_some((next.index, elapsed as f32 / frame.time as f32));
                 return (frame.index, blend);
             }
             elapsed -= frame.time;
