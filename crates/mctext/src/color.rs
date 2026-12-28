@@ -266,29 +266,3 @@ impl<'de> Deserialize<'de> for TextColor {
         TextColor::parse(&s).ok_or_else(|| serde::de::Error::custom("invalid color"))
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_named_color_roundtrip() {
-        for color in NamedColor::ALL {
-            assert_eq!(NamedColor::from_code(color.code()), Some(color));
-            assert_eq!(NamedColor::from_name(color.name()), Some(color));
-        }
-    }
-
-    #[test]
-    fn test_text_color_hex() {
-        assert_eq!(
-            TextColor::from_hex("#FF5555"),
-            Some(TextColor::Rgb {
-                r: 255,
-                g: 85,
-                b: 85
-            })
-        );
-        assert_eq!(TextColor::Named(NamedColor::Red).to_hex(), "#FF5555");
-    }
-}

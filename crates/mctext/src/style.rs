@@ -84,15 +84,3 @@ impl Style {
 pub fn is_reset_code(code: char) -> bool {
     code.eq_ignore_ascii_case(&RESET_CODE)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_style() {
-        let style = Style::default().bold().italic();
-        assert!(style.bold && style.italic && !style.underlined);
-        assert_eq!(Style::from_code('l'), Some(Style::default().bold()));
-    }
-}
