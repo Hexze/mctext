@@ -121,10 +121,7 @@ impl Font {
 
     #[cfg(feature = "modern")]
     pub fn modern_with(options: FontOptions) -> Result<Self, AssetError> {
-        let pack = Pack::from_zip(MODERN_PACK)?.with_layer(Pack::from_zip(UNIFONT_PACK)?);
-        #[cfg(feature = "sprites")]
-        let pack = pack.with_layer(Pack::from_zip(SPRITES_PACK)?);
-        Self::from_pack(&pack, options)
+        Self::load(&built_in_pack()?, options)
     }
 
     #[cfg(feature = "legacy")]
@@ -139,6 +136,10 @@ impl Font {
     }
 
     pub fn from_pack(pack: &Pack, options: FontOptions) -> Result<Self, AssetError> {
+        Self::load(&built_in_pack()?.with_layer(pack.clone()), options)
+    }
+
+    fn load(pack: &Pack, options: FontOptions) -> Result<Self, AssetError> {
         Ok(Self::with_source(
             FontSource::Modern(ModernFonts::load(pack, options)?),
             SpriteAtlases::load(pack)?,
@@ -213,4 +214,13 @@ impl Font {
         let advance = self.glyph_in(font, character).measured_advance;
         table.substitute(advance, random).unwrap_or(character)
     }
+}
+
+fn built_in_pack() -> Result<Pack, AssetError> {
+    let pack = Pack::from_zip(UNIFONT_PACK)?;
+    #[cfg(feature = "modern")]
+    let pack = pack.with_layer(Pack::from_zip(MODERN_PACK)?);
+    #[cfg(feature = "sprites")]
+    let pack = pack.with_layer(Pack::from_zip(SPRITES_PACK)?);
+    Ok(pack)
 }

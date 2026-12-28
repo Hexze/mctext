@@ -1,5 +1,6 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
+use std::sync::Arc;
 
 use crate::archive::read_zip;
 use crate::identifier;
@@ -17,7 +18,7 @@ pub enum AssetError {
 
 #[derive(Clone)]
 pub struct Pack {
-    files: HashMap<String, Vec<u8>>,
+    layers: Vec<Arc<HashMap<String, Vec<u8>>>>,
 }
 
 impl fmt::Display for AssetError {
@@ -40,24 +41,46 @@ impl std::error::Error for AssetError {}
 impl Pack {
     pub fn from_zip(bytes: &[u8]) -> Result<Self, AssetError> {
         Ok(Self {
-            files: read_zip(bytes).map_err(AssetError::Archive)?,
+            layers: vec![Arc::new(read_zip(bytes).map_err(AssetError::Archive)?)],
         })
     }
 
     pub fn with_layer(mut self, top: Pack) -> Self {
-        self.files.extend(top.files);
+        self.layers.extend(top.layers);
         self
     }
 
     pub(crate) fn paths(&self) -> impl Iterator<Item = &str> {
-        self.files.keys().map(String::as_str)
+        let unique: HashSet<&str> = self
+            .layers
+            .iter()
+            .flat_map(|layer| layer.keys().map(String::as_str))
+            .collect();
+        unique.into_iter()
     }
 
     pub(crate) fn read(&self, path: &str) -> Result<&[u8], AssetError> {
-        self.files
-            .get(path)
-            .map(Vec::as_slice)
+        self.versions(path)
+            .next()
             .ok_or_else(|| AssetError::MissingFile(path.to_string()))
+    }
+
+    pub(crate) fn versions(&self, path: &str) -> impl DoubleEndedIterator<Item = &[u8]> {
+        self.layers
+            .iter()
+            .rev()
+            .filter_map(move |layer| layer.get(path).map(Vec::as_slice))
+    }
+
+    pub(crate) fn read_metadata(&self, path: &str, metadata_path: &str) -> Option<&[u8]> {
+        let source = self
+            .layers
+            .iter()
+            .rposition(|layer| layer.contains_key(path))?;
+        self.layers[source..]
+            .iter()
+            .rev()
+            .find_map(|layer| layer.get(metadata_path).map(Vec::as_slice))
     }
 }
 

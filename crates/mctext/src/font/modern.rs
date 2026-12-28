@@ -147,26 +147,44 @@ impl Loader<'_> {
                 "font references are nested too deeply",
             ));
         }
-        let providers = self.load_definition(&id)?;
+        let providers = self.load_definitions(&id)?;
         self.resolving.remove(&id);
         self.resolved.insert(id, providers.clone());
         Ok(providers)
     }
 
-    fn load_definition(&mut self, id: &str) -> Result<Vec<Arc<Provider>>, AssetError> {
+    fn load_definitions(&mut self, id: &str) -> Result<Vec<Arc<Provider>>, AssetError> {
         let path = resource_path(id, "font", ".json");
-        let definition = parse_json(self.pack.read(&path)?, &path)?;
+        self.pack.read(&path)?;
+        let pack = self.pack;
+        let mut providers: Vec<Arc<Provider>> = Vec::new();
+        for definition in pack.versions(&path) {
+            for provider in self.load_definition(definition, &path)? {
+                if !providers.iter().any(|known| Arc::ptr_eq(known, &provider)) {
+                    providers.push(provider);
+                }
+            }
+        }
+        Ok(providers)
+    }
+
+    fn load_definition(
+        &mut self,
+        definition: &[u8],
+        path: &str,
+    ) -> Result<Vec<Arc<Provider>>, AssetError> {
+        let definition = parse_json(definition, path)?;
         let entries = definition
             .get("providers")
             .and_then(Value::as_array)
-            .ok_or_else(|| invalid_definition(&path, "missing providers list"))?;
+            .ok_or_else(|| invalid_definition(path, "missing providers list"))?;
         let mut providers: Vec<Arc<Provider>> = Vec::new();
         for entry in entries {
             let entry = entry
                 .as_object()
-                .ok_or_else(|| invalid_definition(&path, "provider is not an object"))?;
+                .ok_or_else(|| invalid_definition(path, "provider is not an object"))?;
             if self.is_enabled(entry) {
-                for provider in self.load_provider(entry, &path)? {
+                for provider in self.load_provider(entry, path)? {
                     if !providers.iter().any(|known| Arc::ptr_eq(known, &provider)) {
                         providers.push(provider);
                     }

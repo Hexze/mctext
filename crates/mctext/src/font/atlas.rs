@@ -78,11 +78,10 @@ impl SpriteEntry {
     fn read(pack: &Pack, path: &str) -> Result<Self, AssetError> {
         let texture = RgbaImage::decode(pack.read(path)?, path)?;
         let metadata_path = format!("{path}.mcmeta");
-        let metadata = match pack.read(&metadata_path) {
-            Ok(bytes) => Some(parse_object(bytes, &metadata_path)?),
-            Err(AssetError::MissingFile(_)) => None,
-            Err(error) => return Err(error),
-        };
+        let metadata = pack
+            .read_metadata(path, &metadata_path)
+            .map(|bytes| parse_object(bytes, &metadata_path))
+            .transpose()?;
         let animation = Animation::parse(
             metadata.as_ref(),
             texture.width,
@@ -257,7 +256,19 @@ fn atlas_id(path: &str) -> Option<String> {
 }
 
 fn atlas_sources(pack: &Pack, path: &str) -> Result<Vec<(String, String)>, AssetError> {
-    let definition = parse_object(pack.read(path)?, path)?;
+    let mut sprites = Vec::new();
+    for definition in pack.versions(path).rev() {
+        sprites.extend(definition_sources(pack, definition, path)?);
+    }
+    Ok(sprites)
+}
+
+fn definition_sources(
+    pack: &Pack,
+    definition: &[u8],
+    path: &str,
+) -> Result<Vec<(String, String)>, AssetError> {
+    let definition = parse_object(definition, path)?;
     let sources = definition
         .get("sources")
         .and_then(Value::as_array)
