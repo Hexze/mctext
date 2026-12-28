@@ -207,7 +207,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "mctext"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "md5",
  "png",
@@ -218,7 +218,7 @@ dependencies = [
 
 [[package]]
 name = "mctext-python"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "mctext",
  "pyo3",
@@ -226,7 +226,7 @@ dependencies = [
 
 [[package]]
 name = "mctext-wasm"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "mctext",
  "serde",
