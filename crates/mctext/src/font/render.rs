@@ -3,10 +3,11 @@ use std::ops::Range;
 
 use super::Font;
 use super::glyph::GlyphImage;
-use super::layout::{PlacedGlyph, SPRITE_SIZE, TextLayout};
+use super::layout::{LayoutOptions, PlacedGlyph, SPRITE_SIZE, TextAlign, TextLayout};
 use super::skins::Skins;
 use crate::color::TextColor;
 use crate::object::TextObject;
+use crate::text::MCText;
 
 const RGBA: usize = 4;
 const OPAQUE: u8 = u8::MAX;
@@ -28,12 +29,19 @@ pub enum Sampling {
 
 #[derive(Clone, Copy)]
 #[non_exhaustive]
-pub struct RenderOptions<'a> {
+pub struct DrawOptions<'a> {
     pub scale: f32,
     pub shadow: bool,
     pub sampling: Sampling,
     pub tick: u32,
     pub skins: Option<&'a Skins>,
+}
+
+#[derive(Clone, Default)]
+#[non_exhaustive]
+pub struct RenderOptions<'a> {
+    pub layout: LayoutOptions,
+    pub draw: DrawOptions<'a>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -87,7 +95,7 @@ enum Pass {
     Main,
 }
 
-impl Default for RenderOptions<'_> {
+impl Default for DrawOptions<'_> {
     fn default() -> Self {
         Self {
             scale: 1.0,
@@ -99,7 +107,7 @@ impl Default for RenderOptions<'_> {
     }
 }
 
-impl<'a> RenderOptions<'a> {
+impl<'a> DrawOptions<'a> {
     pub fn scale(mut self, scale: f32) -> Self {
         self.scale = scale;
         self
@@ -122,6 +130,53 @@ impl<'a> RenderOptions<'a> {
 
     pub fn skins(mut self, skins: impl Into<Option<&'a Skins>>) -> Self {
         self.skins = skins.into();
+        self
+    }
+}
+
+impl<'a> RenderOptions<'a> {
+    pub fn scale(mut self, scale: f32) -> Self {
+        self.draw.scale = scale;
+        self
+    }
+
+    pub fn shadow(mut self, shadow: bool) -> Self {
+        self.draw.shadow = shadow;
+        self
+    }
+
+    pub fn max_width(mut self, max_width: impl Into<Option<f32>>) -> Self {
+        self.layout.max_width = max_width.into();
+        self
+    }
+
+    pub fn align(mut self, align: TextAlign) -> Self {
+        self.layout.align = align;
+        self
+    }
+
+    pub fn color(mut self, color: impl Into<TextColor>) -> Self {
+        self.layout.color = color.into();
+        self
+    }
+
+    pub fn sampling(mut self, sampling: Sampling) -> Self {
+        self.draw.sampling = sampling;
+        self
+    }
+
+    pub fn seed(mut self, seed: u64) -> Self {
+        self.layout.seed = seed;
+        self
+    }
+
+    pub fn tick(mut self, tick: u32) -> Self {
+        self.draw.tick = tick;
+        self
+    }
+
+    pub fn skins(mut self, skins: impl Into<Option<&'a Skins>>) -> Self {
+        self.draw.skins = skins.into();
         self
     }
 }
@@ -185,25 +240,9 @@ impl<'a> Canvas<'a> {
 }
 
 impl Font {
-    pub fn render(
-        &self,
-        layout: &TextLayout,
-        canvas: &mut Canvas,
-        x: f32,
-        y: f32,
-        options: &RenderOptions,
-    ) {
-        let origin = Origin { x, y };
-        for quad in self.quads(layout, options.shadow, options.tick, options.skins) {
-            draw_quad(canvas, &quad, origin, options);
-        }
-    }
-
-    pub fn render_image(
-        &self,
-        layout: &TextLayout,
-        options: &RenderOptions,
-    ) -> Result<TextImage, RenderError> {
+    pub fn render(&self, text: &MCText, options: &RenderOptions) -> Result<TextImage, RenderError> {
+        let layout = self.layout(text, &options.layout);
+        let options = &options.draw;
         if !(options.scale.is_finite() && options.scale > 0.0) {
             return Err(RenderError::InvalidScale(options.scale));
         }
@@ -214,7 +253,7 @@ impl Font {
             bottom: layout.height,
         };
         let area = self
-            .bounds(layout, options.shadow)
+            .bounds(&layout, options.shadow)
             .map_or(line_box, |drawn| drawn.union(line_box));
         let width = ((area.right - area.left) * options.scale).ceil();
         let height = ((area.bottom - area.top) * options.scale).ceil();
@@ -227,12 +266,26 @@ impl Font {
         let mut pixels = vec![0; width as usize * height as usize * RGBA];
         let mut canvas = Canvas::new(&mut pixels, width, height);
         let (x, y) = (-area.left * options.scale, -area.top * options.scale);
-        self.render(layout, &mut canvas, x, y, options);
+        self.draw(&layout, &mut canvas, x, y, options);
         Ok(TextImage {
             width,
             height,
             pixels,
         })
+    }
+
+    pub fn draw(
+        &self,
+        layout: &TextLayout,
+        canvas: &mut Canvas,
+        x: f32,
+        y: f32,
+        options: &DrawOptions,
+    ) {
+        let origin = Origin { x, y };
+        for quad in self.quads(layout, options.shadow, options.tick, options.skins) {
+            draw_quad(canvas, &quad, origin, options);
+        }
     }
 
     pub fn bounds(&self, layout: &TextLayout, shadow: bool) -> Option<Bounds> {
@@ -242,11 +295,10 @@ impl Font {
             .reduce(Bounds::union)
     }
 
-    pub fn animation_period(&self, layout: &TextLayout) -> u32 {
-        layout
-            .glyphs
+    pub fn animation_period(&self, text: &MCText) -> u32 {
+        text.spans()
             .iter()
-            .filter_map(|placed| placed.object.as_ref()?.sprite())
+            .filter_map(|span| span.object.as_ref()?.sprite())
             .map(|sprite| u64::from(self.sprite_period(sprite)))
             .fold(1, least_common_multiple)
             .min(u64::from(u32::MAX)) as u32
@@ -452,7 +504,7 @@ fn italic_shear(y: f32) -> f32 {
     ITALIC_SHEAR_AT_TOP - ITALIC_SHEAR_PER_UNIT * y
 }
 
-fn draw_quad(canvas: &mut Canvas, quad: &Quad, origin: Origin, options: &RenderOptions) {
+fn draw_quad(canvas: &mut Canvas, quad: &Quad, origin: Origin, options: &DrawOptions) {
     let bounds = quad.bounds();
     let to_pixels = |start: f32, units: f32| start + units * options.scale;
     let columns = pixel_range(

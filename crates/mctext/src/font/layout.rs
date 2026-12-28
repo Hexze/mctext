@@ -24,7 +24,7 @@ pub struct LayoutOptions {
     pub max_width: Option<f32>,
     pub align: TextAlign,
     pub color: TextColor,
-    pub obfuscation_seed: u64,
+    pub seed: u64,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -83,7 +83,7 @@ impl Default for LayoutOptions {
             max_width: None,
             align: TextAlign::Left,
             color: TextColor::default(),
-            obfuscation_seed: 0,
+            seed: 0,
         }
     }
 }
@@ -104,8 +104,8 @@ impl LayoutOptions {
         self
     }
 
-    pub fn obfuscation_seed(mut self, seed: u64) -> Self {
-        self.obfuscation_seed = seed;
+    pub fn seed(mut self, seed: u64) -> Self {
+        self.seed = seed;
         self
     }
 }
@@ -138,7 +138,7 @@ impl Font {
     }
 
     fn styled_chars<'a>(&self, text: &'a MCText, options: &LayoutOptions) -> Vec<StyledChar<'a>> {
-        let mut random = Random::new(options.obfuscation_seed);
+        let mut random = Random::new(options.seed);
         text.spans()
             .iter()
             .flat_map(|span| span.text.chars().map(move |character| (span, character)))

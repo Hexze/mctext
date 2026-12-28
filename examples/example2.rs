@@ -1,4 +1,4 @@
-use mctext::{Canvas, Font, LayoutOptions, MCText, NamedColor, RenderOptions};
+use mctext::{Canvas, DrawOptions, Font, LayoutOptions, MCText, NamedColor};
 
 const BACKGROUND: [u8; 4] = [24, 24, 24, 255];
 const SCALE: f32 = 2.0;
@@ -29,10 +29,10 @@ fn main() {
     let mut canvas = Canvas::new(&mut pixels, width, height);
 
     let layout_options = LayoutOptions::default().max_width(130.0);
-    let render_options = RenderOptions::default().scale(SCALE);
+    let draw_options = DrawOptions::default().scale(SCALE);
     for (text, y) in [(&legacy, 8.0), (&bold, 36.0), (&wrapped, 64.0)] {
         let layout = font.layout(text, &layout_options);
-        font.render(&layout, &mut canvas, 10.0, y, &render_options);
+        font.draw(&layout, &mut canvas, 10.0, y, &draw_options);
     }
 
     image::save_buffer("rust_output2.png", &pixels, width, height, image::ColorType::Rgba8).unwrap();

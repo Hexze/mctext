@@ -1,7 +1,7 @@
 use ::mctext::{
     BLOCKS_ATLAS, ClickEvent, HoverEvent, MCText as RustMCText, NamedColor, ParseError, PlayerHead,
     PlayerProfile, Span as RustSpan, SpanBuilder as RustSpanBuilder, Sprite, Style as RustStyle,
-    TextColor, TextObject, Uuid,
+    TextColor, TextObject,
 };
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -89,11 +89,7 @@ impl Color {
     }
 
     #[getter]
-    fn is_named(&self) -> bool {
-        matches!(self.inner, TextColor::Named(_))
-    }
-
-    fn to_hex(&self) -> String {
+    fn hex(&self) -> String {
         self.inner.to_hex()
     }
 
@@ -105,6 +101,44 @@ impl Color {
     }
 }
 
+#[pyclass(name = "Sprite", frozen, get_all, eq)]
+#[derive(PartialEq)]
+pub struct SpriteObject {
+    atlas: String,
+    sprite: String,
+}
+
+#[pymethods]
+impl SpriteObject {
+    fn __repr__(&self) -> String {
+        format!("Sprite(atlas='{}', sprite='{}')", self.atlas, self.sprite)
+    }
+}
+
+#[pyclass(name = "PlayerHead", frozen, get_all, eq)]
+#[derive(PartialEq)]
+pub struct PlayerHeadObject {
+    name: Option<String>,
+    id: Option<String>,
+    hat: bool,
+}
+
+#[pymethods]
+impl PlayerHeadObject {
+    fn __repr__(&self) -> String {
+        let quoted = |value: &Option<String>| match value {
+            Some(value) => format!("'{value}'"),
+            None => "None".to_string(),
+        };
+        let hat = if self.hat { "True" } else { "False" };
+        format!(
+            "PlayerHead(name={}, id={}, hat={hat})",
+            quoted(&self.name),
+            quoted(&self.id)
+        )
+    }
+}
+
 #[pyclass]
 #[derive(Clone)]
 pub struct Span {
@@ -112,10 +146,7 @@ pub struct Span {
     text: String,
     color: Option<Color>,
     style: Style,
-    #[pyo3(get)]
-    sprite: Option<(String, String)>,
-    #[pyo3(get)]
-    player: Option<String>,
+    object: Option<TextObject>,
     #[pyo3(get)]
     font: Option<String>,
     #[pyo3(get)]
@@ -150,6 +181,14 @@ impl Span {
     }
 
     #[getter]
+    fn object(&self, py: Python<'_>) -> PyResult<Option<PyObject>> {
+        self.object
+            .as_ref()
+            .and_then(|object| object_to_python(py, object).transpose())
+            .transpose()
+    }
+
+    #[getter]
     fn style(&self) -> Style {
         self.style.clone()
     }
@@ -170,19 +209,7 @@ impl From<&RustSpan> for Span {
             text: s.text.clone(),
             color: s.color.map(|c| Color { inner: c }),
             style: Style::from(&s.style),
-            sprite: s
-                .object
-                .as_ref()
-                .and_then(TextObject::sprite)
-                .map(|sprite| (sprite.atlas.clone(), sprite.sprite.clone())),
-            player: s
-                .object
-                .as_ref()
-                .and_then(TextObject::player_head)
-                .and_then(|head| {
-                    let profile = &head.profile;
-                    profile.name.clone().or(profile.id.map(|id| id.to_string()))
-                }),
+            object: s.object.clone(),
             font: s.font.clone(),
             insertion: s.insertion.clone(),
             shadow_color: s.shadow_color,
@@ -289,8 +316,7 @@ pub struct SpanBuilder {
 #[pymethods]
 impl SpanBuilder {
     fn color(&mut self, color: &str) -> PyResult<SpanBuilder> {
-        let parsed = TextColor::parse(color)
-            .ok_or_else(|| PyValueError::new_err(format!("unknown color: {color:?}")))?;
+        let parsed = parse_color(color)?;
         Ok(SpanBuilder {
             inner: self.inner.take().map(|b| b.color(parsed)),
         })
@@ -398,10 +424,12 @@ fn strip_codes(text: &str) -> String {
 }
 
 #[pyfunction]
-fn named_colors() -> Vec<(String, char, (u8, u8, u8))> {
+fn named_colors() -> Vec<Color> {
     NamedColor::ALL
-        .iter()
-        .map(|c| (c.name().to_string(), c.code(), c.rgb()))
+        .into_iter()
+        .map(|color| Color {
+            inner: color.into(),
+        })
         .collect()
 }
 
@@ -409,14 +437,19 @@ fn named_colors() -> Vec<(String, char, (u8, u8, u8))> {
 mod rendering {
     use super::*;
     use ::mctext::{
-        Font as RustFont, FontOptions, LayoutOptions, RenderOptions, Sampling, Skins as RustSkins,
-        TextAlign, TextImage,
+        Font as RustFont, FontOptions, Pack as RustPack, RenderOptions, Sampling,
+        Skins as RustSkins, TextAlign, TextImage,
     };
     use pyo3::exceptions::PyRuntimeError;
 
     #[pyclass(frozen)]
     pub struct Font {
         inner: RustFont,
+    }
+
+    #[pyclass(frozen)]
+    pub struct Pack {
+        inner: RustPack,
     }
 
     #[pyclass]
@@ -452,13 +485,23 @@ mod rendering {
             load(RustFont::legacy())
         }
 
+        #[staticmethod]
+        #[pyo3(signature = (pack, uniform = false, japanese_variants = false))]
+        fn from_pack(pack: &Pack, uniform: bool, japanese_variants: bool) -> PyResult<Self> {
+            let options = FontOptions::default()
+                .uniform(uniform)
+                .japanese_variants(japanese_variants);
+            RustFont::from_pack(&pack.inner, options)
+                .map(|inner| Self { inner })
+                .map_err(|e| PyValueError::new_err(e.to_string()))
+        }
+
         fn measure(&self, text: &MCText) -> (f32, f32) {
             self.inner.measure(&text.inner)
         }
 
         fn animation_period(&self, text: &MCText) -> u32 {
-            let layout = self.inner.layout(&text.inner, &LayoutOptions::default());
-            self.inner.animation_period(&layout)
+            self.inner.animation_period(&text.inner)
         }
 
         #[pyo3(signature = (
@@ -467,6 +510,7 @@ mod rendering {
             shadow = true,
             max_width = None,
             align = "left",
+            color = "white",
             sampling = "nearest",
             seed = 0,
             tick = 0,
@@ -480,26 +524,42 @@ mod rendering {
             shadow: bool,
             max_width: Option<f32>,
             align: &str,
+            color: &str,
             sampling: &str,
             seed: u64,
             tick: u32,
             skins: Option<PyRef<'_, Skins>>,
         ) -> PyResult<RenderResult> {
-            let layout_options = LayoutOptions::default()
-                .max_width(max_width)
-                .align(parse_align(align)?)
-                .obfuscation_seed(seed);
-            let render_options = RenderOptions::default()
+            let options = RenderOptions::default()
                 .scale(scale)
                 .shadow(shadow)
+                .max_width(max_width)
+                .align(parse_align(align)?)
+                .color(parse_color(color)?)
                 .sampling(parse_sampling(sampling)?)
+                .seed(seed)
                 .tick(tick)
                 .skins(skins.as_ref().map(|skins| &skins.inner));
-            let layout = self.inner.layout(&text.inner, &layout_options);
             self.inner
-                .render_image(&layout, &render_options)
+                .render(&text.inner, &options)
                 .map(RenderResult::from)
                 .map_err(|e| PyValueError::new_err(e.to_string()))
+        }
+    }
+
+    #[pymethods]
+    impl Pack {
+        #[staticmethod]
+        fn from_zip(data: &[u8]) -> PyResult<Self> {
+            RustPack::from_zip(data)
+                .map(|inner| Self { inner })
+                .map_err(|e| PyValueError::new_err(e.to_string()))
+        }
+
+        fn with_layer(&self, top: &Pack) -> Self {
+            Self {
+                inner: self.inner.clone().with_layer(top.inner.clone()),
+            }
         }
     }
 
@@ -511,11 +571,9 @@ mod rendering {
         }
 
         fn add(&mut self, player: &str, png: &[u8]) -> PyResult<()> {
-            let added = match Uuid::parse(player) {
-                Some(id) => self.inner.insert_id(id, png),
-                None => self.inner.insert_name(player, png),
-            };
-            added.map_err(|e| PyValueError::new_err(e.to_string()))
+            self.inner
+                .add(player, png)
+                .map_err(|e| PyValueError::new_err(e.to_string()))
         }
     }
 
@@ -563,6 +621,7 @@ mod rendering {
 
     pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
         m.add_class::<Font>()?;
+        m.add_class::<Pack>()?;
         m.add_class::<RenderResult>()?;
         m.add_class::<Skins>()?;
         Ok(())
@@ -579,6 +638,30 @@ fn python_to_json(value: &Bound<'_, PyAny>) -> PyResult<String> {
     dumps.call1((value,))?.extract()
 }
 
+fn object_to_python(py: Python<'_>, object: &TextObject) -> PyResult<Option<PyObject>> {
+    if let Some(sprite) = object.sprite() {
+        let sprite = SpriteObject {
+            atlas: sprite.atlas.clone(),
+            sprite: sprite.sprite.clone(),
+        };
+        return Ok(Some(Py::new(py, sprite)?.into_any()));
+    }
+    let Some(head) = object.player_head() else {
+        return Ok(None);
+    };
+    let head = PlayerHeadObject {
+        name: head.profile.name.clone(),
+        id: head.profile.id.map(|id| id.to_string()),
+        hat: head.hat,
+    };
+    Ok(Some(Py::new(py, head)?.into_any()))
+}
+
+fn parse_color(color: &str) -> PyResult<TextColor> {
+    TextColor::parse(color)
+        .ok_or_else(|| PyValueError::new_err(format!("unknown color: {color:?}")))
+}
+
 fn value_error(error: ParseError) -> PyErr {
     PyValueError::new_err(error.to_string())
 }
@@ -592,6 +675,8 @@ fn mctext(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<MCText>()?;
     m.add_class::<SpanBuilder>()?;
     m.add_class::<Span>()?;
+    m.add_class::<SpriteObject>()?;
+    m.add_class::<PlayerHeadObject>()?;
     m.add_class::<Color>()?;
     m.add_class::<Style>()?;
     m.add_function(wrap_pyfunction!(strip_codes, m)?)?;

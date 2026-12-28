@@ -60,15 +60,12 @@ impl Skins {
         Self::default()
     }
 
-    pub fn insert_name(&mut self, name: &str, png: &[u8]) -> Result<(), AssetError> {
-        let skin = decode_downloaded_skin(png, name)?;
-        self.by_name.insert(name.to_lowercase(), skin);
-        Ok(())
-    }
-
-    pub fn insert_id(&mut self, id: Uuid, png: &[u8]) -> Result<(), AssetError> {
-        let skin = decode_downloaded_skin(png, &id.to_string())?;
-        self.by_id.insert(id, skin);
+    pub fn add(&mut self, player: &str, png: &[u8]) -> Result<(), AssetError> {
+        let skin = decode_downloaded_skin(png, player)?;
+        match Uuid::parse(player) {
+            Some(id) => self.by_id.insert(id, skin),
+            None => self.by_name.insert(player.to_lowercase(), skin),
+        };
         Ok(())
     }
 

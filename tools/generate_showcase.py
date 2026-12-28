@@ -42,7 +42,7 @@ def render(font: mctext.Font, text: mctext.MCText, scale: int) -> Image.Image:
 
 
 def paste(canvas: Image.Image, font: mctext.Font, text: str, x: int, y: int, scale: int = TEXT_SCALE):
-    rendered = render(font, mctext.parse(text), scale)
+    rendered = render(font, mctext.MCText.parse(text), scale)
     canvas.alpha_composite(rendered, (x, y))
     return rendered.width
 
@@ -75,7 +75,7 @@ def draw_metrics(canvas: Image.Image, font: mctext.Font, x: int, top: int):
         y = top + row * METRICS_SCALE
         draw.line([(x, y), (line_end, y)], fill=color, width=1)
         paste(canvas, font, label, line_end + 4, y - 4, LABEL_SCALE)
-    sample = mctext.Font.modern().render(mctext.parse("Quick"), scale=METRICS_SCALE, shadow=False)
+    sample = mctext.Font.modern().render(mctext.MCText.parse("Quick"), scale=METRICS_SCALE, shadow=False)
     canvas.alpha_composite(
         Image.frombytes("RGBA", (sample.width, sample.height), sample.data), (x, top)
     )

@@ -12,7 +12,7 @@ mod unihex;
 
 pub use glyph::{Glyph, GlyphImage};
 pub use layout::{LINE_HEIGHT, LayoutOptions, PlacedEffect, PlacedGlyph, TextAlign, TextLayout};
-pub use render::{Bounds, Canvas, RenderError, RenderOptions, Sampling, TextImage};
+pub use render::{Bounds, Canvas, DrawOptions, RenderError, RenderOptions, Sampling, TextImage};
 pub use skins::Skins;
 
 use atlas::SpriteAtlases;

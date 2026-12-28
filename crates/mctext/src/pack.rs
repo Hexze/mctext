@@ -15,6 +15,7 @@ pub enum AssetError {
     UnsupportedProvider(String),
 }
 
+#[derive(Clone)]
 pub struct Pack {
     files: HashMap<String, Vec<u8>>,
 }

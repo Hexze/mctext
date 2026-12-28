@@ -2,27 +2,28 @@ from mctext.mctext import (
     Color,
     Font,
     MCText,
+    Pack,
+    PlayerHead,
     RenderResult,
     Skins,
     Span,
+    Sprite,
     Style,
     named_colors,
     strip_codes,
 )
 
-parse = MCText.parse
-parse_json = MCText.parse_json
-
 __all__ = [
     "MCText",
     "Span",
+    "Sprite",
+    "PlayerHead",
     "Color",
     "Style",
-    "parse",
-    "parse_json",
     "strip_codes",
     "named_colors",
     "Font",
+    "Pack",
     "RenderResult",
     "Skins",
 ]

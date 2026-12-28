@@ -58,18 +58,14 @@ impl Object {
 }
 
 #[derive(Serialize)]
-#[serde(tag = "type", rename_all = "lowercase")]
-pub enum Color {
-    Named {
-        name: String,
-        code: char,
-        rgb: [u8; 3],
-    },
-    Rgb {
-        r: u8,
-        g: u8,
-        b: u8,
-    },
+pub struct Color {
+    pub name: Option<&'static str>,
+    pub code: Option<char>,
+    pub r: u8,
+    pub g: u8,
+    pub b: u8,
+    pub rgb: [u8; 3],
+    pub hex: String,
 }
 
 #[derive(Serialize)]
@@ -94,17 +90,20 @@ impl From<&RustStyle> for Style {
 }
 
 impl From<TextColor> for Color {
-    fn from(c: TextColor) -> Self {
-        match c {
-            TextColor::Named(named) => {
-                let (r, g, b) = named.rgb();
-                Color::Named {
-                    name: named.name().to_string(),
-                    code: named.code(),
-                    rgb: [r, g, b],
-                }
-            }
-            TextColor::Rgb { r, g, b } => Color::Rgb { r, g, b },
+    fn from(color: TextColor) -> Self {
+        let named = match color {
+            TextColor::Named(named) => Some(named),
+            TextColor::Rgb { .. } => None,
+        };
+        let (r, g, b) = color.rgb();
+        Color {
+            name: named.map(NamedColor::name),
+            code: named.map(NamedColor::code),
+            r,
+            g,
+            b,
+            rgb: [r, g, b],
+            hex: color.to_hex(),
         }
     }
 }
@@ -214,8 +213,7 @@ pub struct SpanBuilder {
 #[wasm_bindgen]
 impl SpanBuilder {
     pub fn color(mut self, color: &str) -> Result<SpanBuilder, JsError> {
-        let parsed = TextColor::parse(color)
-            .ok_or_else(|| JsError::new(&format!("unknown color: {color:?}")))?;
+        let parsed = parse_color(color)?;
         self.inner = self.inner.take().map(|inner| inner.color(parsed));
         Ok(self)
     }
@@ -324,17 +322,7 @@ pub fn strip_codes(text: &str) -> String {
 
 #[wasm_bindgen(js_name = namedColors)]
 pub fn named_colors() -> JsValue {
-    let colors: Vec<_> = NamedColor::ALL
-        .iter()
-        .map(|c| {
-            let (r, g, b) = c.rgb();
-            serde_json::json!({
-                "name": c.name(),
-                "code": c.code().to_string(),
-                "rgb": [r, g, b]
-            })
-        })
-        .collect();
+    let colors = NamedColor::ALL.map(|color| Color::from(TextColor::from(color)));
     to_js(&colors)
 }
 
@@ -353,6 +341,10 @@ fn event_json(event: JsValue) -> Result<String, JsError> {
     Ok(value.to_string())
 }
 
+fn parse_color(color: &str) -> Result<TextColor, JsError> {
+    TextColor::parse(color).ok_or_else(|| JsError::new(&format!("unknown color: {color:?}")))
+}
+
 fn atlas_sprite(sprite: &str, atlas: Option<String>) -> Sprite {
     Sprite::new(atlas.as_deref().unwrap_or(BLOCKS_ATLAS), sprite)
 }
@@ -363,7 +355,11 @@ fn player_head(player: &str, hat: Option<bool>) -> PlayerHead {
 
 #[cfg(feature = "font")]
 mod rendering {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
     use serde::Deserialize;
+    use wasm_bindgen::convert::TryFromJsValue;
 
     use super::*;
 
@@ -380,8 +376,10 @@ export interface RenderOptions {
     maxWidth?: number;
     align?: "left" | "center" | "right";
     sampling?: "nearest" | "area";
+    color?: string;
     seed?: number;
     tick?: number;
+    skins?: Skins;
 }
 
 export interface Size {
@@ -396,6 +394,11 @@ export interface Size {
         pub type FontOptionsArg;
         #[wasm_bindgen(typescript_type = "RenderOptions")]
         pub type RenderOptionsArg;
+        #[wasm_bindgen(method, getter)]
+        fn skins(this: &RenderOptionsArg) -> JsValue;
+        type SkinsArg;
+        #[wasm_bindgen(method, catch, js_name = __share)]
+        fn share(this: &SkinsArg) -> Result<JsValue, JsValue>;
         #[wasm_bindgen(typescript_type = "Size")]
         pub type SizeArg;
     }
@@ -406,8 +409,8 @@ export interface Size {
         height: f32,
     }
     use mctext::{
-        Font as RustFont, FontOptions, LayoutOptions, RenderOptions, Sampling, Skins as RustSkins,
-        TextAlign, Uuid,
+        Font as RustFont, FontOptions, Pack as RustPack, RenderOptions, Sampling,
+        Skins as RustSkins, TextAlign,
     };
 
     #[wasm_bindgen]
@@ -424,7 +427,7 @@ export interface Size {
 
     #[derive(Deserialize, Default)]
     #[serde(rename_all = "camelCase", default)]
-    struct ModernFontOptions {
+    struct JsFontOptions {
         uniform: bool,
         japanese_variants: bool,
     }
@@ -436,6 +439,7 @@ export interface Size {
         shadow: bool,
         max_width: Option<f32>,
         align: JsAlign,
+        color: String,
         sampling: JsSampling,
         seed: u32,
         tick: u32,
@@ -465,6 +469,7 @@ export interface Size {
                 shadow: true,
                 max_width: None,
                 align: JsAlign::default(),
+                color: NamedColor::White.name().to_string(),
                 sampling: JsSampling::default(),
                 seed: 0,
                 tick: 0,
@@ -476,16 +481,17 @@ export interface Size {
     impl Font {
         #[cfg(feature = "modern")]
         pub fn modern(options: Option<FontOptionsArg>) -> Result<Font, JsError> {
-            let options: ModernFontOptions = from_optional(options)?;
-            let font_options = FontOptions::default()
-                .uniform(options.uniform)
-                .japanese_variants(options.japanese_variants);
-            load(RustFont::modern_with(font_options))
+            load(RustFont::modern_with(font_options(options)?))
         }
 
         #[cfg(feature = "legacy")]
         pub fn legacy() -> Result<Font, JsError> {
             load(RustFont::legacy())
+        }
+
+        #[wasm_bindgen(js_name = fromPack)]
+        pub fn from_pack(pack: &Pack, options: Option<FontOptionsArg>) -> Result<Font, JsError> {
+            load(RustFont::from_pack(&pack.inner, font_options(options)?))
         }
 
         pub fn measure(&self, text: &MCText) -> Result<SizeArg, JsError> {
@@ -497,8 +503,7 @@ export interface Size {
 
         #[wasm_bindgen(js_name = animationPeriod)]
         pub fn animation_period(&self, text: &MCText) -> u32 {
-            let layout = self.inner.layout(&text.inner, &LayoutOptions::default());
-            self.inner.animation_period(&layout)
+            self.inner.animation_period(&text.inner)
         }
 
         pub fn render(
@@ -506,40 +511,21 @@ export interface Size {
             text: &MCText,
             options: Option<RenderOptionsArg>,
         ) -> Result<RenderResult, JsError> {
-            self.render_frame(text, options, None)
-        }
-
-        #[wasm_bindgen(js_name = renderWithSkins)]
-        pub fn render_with_skins(
-            &self,
-            text: &MCText,
-            skins: &Skins,
-            options: Option<RenderOptionsArg>,
-        ) -> Result<RenderResult, JsError> {
-            self.render_frame(text, options, Some(&skins.inner))
-        }
-    }
-
-    impl Font {
-        fn render_frame(
-            &self,
-            text: &MCText,
-            options: Option<RenderOptionsArg>,
-            skins: Option<&RustSkins>,
-        ) -> Result<RenderResult, JsError> {
+            let options = options.filter(|options| !options.is_null());
+            let skins = shared_skins(options.as_ref())?;
+            let skins = skins.as_ref().map(|skins| skins.borrow());
             let options: JsRenderOptions = from_optional(options)?;
-            let layout_options = LayoutOptions::default()
-                .max_width(options.max_width)
-                .align(options.align.into())
-                .obfuscation_seed(options.seed.into());
-            let render_options = RenderOptions::default()
+            let options = RenderOptions::default()
                 .scale(options.scale)
                 .shadow(options.shadow)
+                .max_width(options.max_width)
+                .align(options.align.into())
+                .color(parse_color(&options.color)?)
                 .sampling(options.sampling.into())
+                .seed(options.seed.into())
                 .tick(options.tick)
-                .skins(skins);
-            let layout = self.inner.layout(&text.inner, &layout_options);
-            let image = self.inner.render_image(&layout, &render_options)?;
+                .skins(skins.as_deref());
+            let image = self.inner.render(&text.inner, &options)?;
             Ok(RenderResult {
                 width: image.width,
                 height: image.height,
@@ -549,9 +535,30 @@ export interface Size {
     }
 
     #[wasm_bindgen]
+    pub struct Pack {
+        inner: RustPack,
+    }
+
+    #[wasm_bindgen]
+    impl Pack {
+        #[wasm_bindgen(js_name = fromZip)]
+        pub fn from_zip(data: &[u8]) -> Result<Pack, JsError> {
+            let inner = RustPack::from_zip(data)?;
+            Ok(Pack { inner })
+        }
+
+        #[wasm_bindgen(js_name = withLayer)]
+        pub fn with_layer(&self, top: &Pack) -> Pack {
+            Pack {
+                inner: self.inner.clone().with_layer(top.inner.clone()),
+            }
+        }
+    }
+
+    #[wasm_bindgen]
     #[derive(Default)]
     pub struct Skins {
-        inner: RustSkins,
+        inner: Rc<RefCell<RustSkins>>,
     }
 
     #[wasm_bindgen]
@@ -562,11 +569,14 @@ export interface Size {
         }
 
         pub fn add(&mut self, player: &str, png: &[u8]) -> Result<(), JsError> {
-            let added = match Uuid::parse(player) {
-                Some(id) => self.inner.insert_id(id, png),
-                None => self.inner.insert_name(player, png),
-            };
-            added.map_err(|e| JsError::new(&e.to_string()))
+            Ok(self.inner.borrow_mut().add(player, png)?)
+        }
+
+        #[wasm_bindgen(js_name = __share, skip_typescript)]
+        pub fn share(&self) -> Skins {
+            Skins {
+                inner: self.inner.clone(),
+            }
         }
     }
 
@@ -605,6 +615,29 @@ export interface Size {
                 JsSampling::Area => Sampling::Area,
             }
         }
+    }
+
+    fn shared_skins(
+        options: Option<&RenderOptionsArg>,
+    ) -> Result<Option<Rc<RefCell<RustSkins>>>, JsError> {
+        let skins = options.map(RenderOptionsArg::skins);
+        let Some(skins) = skins.filter(|skins| !skins.is_null() && !skins.is_undefined()) else {
+            return Ok(None);
+        };
+        let not_skins = || JsError::new("skins must be a Skins");
+        let shared = skins
+            .unchecked_ref::<SkinsArg>()
+            .share()
+            .map_err(|_| not_skins())?;
+        let shared = Skins::try_from_js_value(shared).map_err(|_| not_skins())?;
+        Ok(Some(shared.inner.clone()))
+    }
+
+    fn font_options(options: Option<FontOptionsArg>) -> Result<FontOptions, JsError> {
+        let options: JsFontOptions = from_optional(options)?;
+        Ok(FontOptions::default()
+            .uniform(options.uniform)
+            .japanese_variants(options.japanese_variants))
     }
 
     fn from_optional<T: for<'de> Deserialize<'de> + Default>(

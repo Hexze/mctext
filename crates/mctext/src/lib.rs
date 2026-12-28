@@ -25,9 +25,9 @@ pub use text::{FORMAT_SIGN, Formatting, LegacyError, MCText, Span, SpanBuilder, 
 
 #[cfg(feature = "font")]
 pub use font::{
-    ALT_FONT, Bounds, Canvas, DEFAULT_FONT, Font, FontOptions, Glyph, GlyphImage, ILLAGER_ALT_FONT,
-    LINE_HEIGHT, LayoutOptions, PlacedEffect, PlacedGlyph, RenderError, RenderOptions, Sampling,
-    Skins, TextAlign, TextImage, TextLayout, UNIFORM_FONT,
+    ALT_FONT, Bounds, Canvas, DEFAULT_FONT, DrawOptions, Font, FontOptions, Glyph, GlyphImage,
+    ILLAGER_ALT_FONT, LINE_HEIGHT, LayoutOptions, PlacedEffect, PlacedGlyph, RenderError,
+    RenderOptions, Sampling, Skins, TextAlign, TextImage, TextLayout, UNIFORM_FONT,
 };
 #[cfg(feature = "font")]
 pub use pack::{AssetError, Pack};

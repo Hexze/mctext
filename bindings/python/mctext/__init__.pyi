@@ -1,4 +1,4 @@
-from typing import Any, Dict, List, Literal, Optional, Tuple
+from typing import Any, Dict, List, Literal, Optional, Tuple, Union
 
 class Style:
     bold: bool
@@ -14,9 +14,16 @@ class Color:
     rgb: Tuple[int, int, int]
     name: Optional[str]
     code: Optional[str]
-    is_named: bool
+    hex: str
 
-    def to_hex(self) -> str: ...
+class Sprite:
+    atlas: str
+    sprite: str
+
+class PlayerHead:
+    name: Optional[str]
+    id: Optional[str]
+    hat: bool
 
 class Span:
     text: str
@@ -27,8 +34,7 @@ class Span:
     click_event: Optional[Dict[str, Any]]
     hover_event: Optional[Dict[str, Any]]
     insertion: Optional[str]
-    sprite: Optional[Tuple[str, str]]
-    player: Optional[str]
+    object: Optional[Union[Sprite, PlayerHead]]
 
 class SpanBuilder:
     def color(self, color: str) -> SpanBuilder: ...
@@ -65,10 +71,13 @@ class MCText:
     def __len__(self) -> int: ...
     def __str__(self) -> str: ...
 
-def parse(text: str) -> MCText: ...
-def parse_json(json: str) -> MCText: ...
 def strip_codes(text: str) -> str: ...
-def named_colors() -> List[Tuple[str, str, Tuple[int, int, int]]]: ...
+def named_colors() -> List[Color]: ...
+
+class Pack:
+    @staticmethod
+    def from_zip(data: bytes) -> Pack: ...
+    def with_layer(self, top: Pack) -> Pack: ...
 
 class Font:
     @staticmethod
@@ -78,6 +87,12 @@ class Font:
     ) -> Font: ...
     @staticmethod
     def legacy() -> Font: ...
+    @staticmethod
+    def from_pack(
+        pack: Pack,
+        uniform: bool = False,
+        japanese_variants: bool = False,
+    ) -> Font: ...
     def measure(self, text: MCText) -> Tuple[float, float]: ...
     def animation_period(self, text: MCText) -> int: ...
     def render(
@@ -87,6 +102,7 @@ class Font:
         shadow: bool = True,
         max_width: Optional[float] = None,
         align: Literal["left", "center", "right"] = "left",
+        color: str = "white",
         sampling: Literal["nearest", "area"] = "nearest",
         seed: int = 0,
         tick: int = 0,
